@@ -7,8 +7,8 @@ Nothing reads or writes through MikroORM yet.
 
 ## Tasks
 
-- [ ] **Install** `@mikro-orm/core`, `@mikro-orm/postgresql`, `@mikro-orm/decorators`,
-      `@mikro-orm/migrations` (`^7.2`) and `@mikro-orm/nestjs` (`^7.1`). Approve any install scripts
+- [ ] **Install** `@mikro-orm/core`, `@mikro-orm/postgresql`, `@mikro-orm/decorators` (`^7.2`)
+      and `@mikro-orm/nestjs` (`^7.1`). No `@mikro-orm/migrations`: umzug stays (decision 9). Approve any install scripts
       in `allowScripts`. Run `npm ls pg` and dedupe to one copy (README risk table).
 - [ ] **Config types** (`src/environment/environment-types.interface.ts`):
       `DatabaseConnectionConfig` stops extending `SequelizeModuleOptions` and becomes our own
@@ -16,9 +16,11 @@ Nothing reads or writes through MikroORM yet.
       - host, port, user, password, dbName;
       - pool `min` / `max`, timezone, `debug`;
       - `replicas`;
-      - migration paths: compiled `dist/` path, TypeScript `src/` path (for `migration:make`), table name.
-      While both ORMs run, keep the Sequelize fields in a separate `legacySequelize` key that phase 09
-      deletes.
+      - the existing `migrationDirectory` / `migrationSourceDirectory` (unchanged; the umzug migrator
+        reads them).
+      The standalone migrator in phase 08 builds its Sequelize options from these same fields. While
+      the app still runs on Sequelize, keep its extra fields in a separate `legacySequelize` key that
+      phase 09 deletes.
 - [ ] **Config loader** (`src/environment/configs/databases.ts`): same env variable names. Use
       `satisfies DatabaseConnectionConfig`. Map `DB_USE_READ_WRITE_CLUSTER` and the `DB_READ_*`
       variables to MikroORM `replicas` (`preferReadReplicas` for reads outside a transaction).
@@ -30,8 +32,7 @@ Nothing reads or writes through MikroORM yet.
   - [ ] `debug` + `logger` routed to `LoggingService.debug(…, 'DatabaseModule')`, with query
         parameters, when `DB_DEBUG=true`;
   - [ ] `forceUtcTimezone` / timezone matching today's `+00:00`;
-  - [ ] `migrations` options (paths, `tableName: 'mikro_orm_migrations'`, `transactional: true`,
-        `allOrNothing: true`). The CLI moves over in phase 08.
+  - [ ] no MikroORM `migrations` options: migrations stay on umzug (decision 9).
 - [ ] **`DatabasesModule`** imports `MikroOrmModule.forRootAsync({ useClass: DatabaseConfigService })`
       next to `SequelizeModule`. It exports `MikroOrmModule`.
 - [ ] **Request context middleware** `src/databases/middlewares/request-context/request-context.middleware.ts`:

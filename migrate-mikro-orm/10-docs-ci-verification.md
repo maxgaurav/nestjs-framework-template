@@ -41,10 +41,11 @@ Rewrite these sections. Keep the rest.
         scope commits, or immediately outside one.
 - [ ] **API data access / pagination**: `paginate()`, response shape unchanged.
 - [ ] **Migrations & CLI**:
-      - MikroORM migrator, SQL migrations with `up`/`down`;
-      - `migration:make --diff`;
-      - `migration:check`;
-      - the `SequelizeMeta` adoption note.
+      - the migration pattern is unchanged (umzug, `export default { up, down }` with
+        `QueryInterface`, `SequelizeMeta`);
+      - **`sequelize` may only be imported by migrations and the migrator**;
+      - every entity change needs a migration, and `migration:check` enforces it;
+      - `database:create` now works on a fresh checkout.
 - [ ] **Test setup**:
       - `managedTransaction` now shares the request context;
       - factories create through repositories / `em.create`;
@@ -53,6 +54,7 @@ Rewrite these sections. Keep the rest.
 ## CI
 
 - [ ] Add `npm run app:command -- migration:check` after `migration:run` in the e2e job.
+- [ ] Add the phase 09 grep check: only the migrator and migrations may import `sequelize` / `umzug`.
 - [ ] Keep build, typecheck, lint, unit and e2e as they are.
 
 ## Final verification

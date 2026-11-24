@@ -1,62 +1,58 @@
-# 08 — Migrations and database CLI
+# 08 — Database CLI next to the unchanged migrations
 
 **Status: not started.**
 
-Goal: migrations run on MikroORM's migrator, with the same command names and options, controlled
-`up` / `down`, and a CI check that entities and migrations agree.
+Goal: the migration pattern stays exactly as it is (decision 9), while it stops depending on the
+app's Sequelize setup. The other database commands move to MikroORM.
 
-## Migration format
+## What does not change
 
-- Files stay in `src/databases/migrations/` with their current names (`YYYYMMDDHHmmss-Name.ts`). Use a
-  custom `fileName` for new ones so the naming stays the same.
-- Each file exports a class extending `Migration` with `up()` and `down()` that call `this.addSql(…)`.
-- Compiled `.js` files in `dist/` and `.ts` sources record **the same name**, as
-  `listMigrationFiles` does today, so a build does not show everything as pending.
-- Executed migrations are recorded in `mikro_orm_migrations` (replaces `SequelizeMeta`).
+- The six files in `src/databases/migrations/`, and the format of new ones:
+  `export default { up, down }`, steps receiving `(queryInterface, Sequelize)`.
+- `migration.stub`, `listMigrationFiles` (`.ts` and `.js` recorded under the same `.ts` name).
+- The `SequelizeMeta` table.
+- Command names, options, output and exit codes: `migration:make`, `migration:run`,
+  `migration:rollback [--till N]`, `migration:refresh`, `migration:status` (`up` / `pending` /
+  `missing`, works on an empty database).
 
 ## Tasks
 
-- [ ] **Rewrite the eight migrations** as SQL migrations that create the same schema (UUID extension,
-      users, oauth clients, access tokens, refresh tokens, authorization challenges, plus OAuth
-      hardening 01 (redirect URIs, code expiry, `scopes`) and 02a (client secrets hashed in place,
-      irreversible `down`)), each with a `down`. Check against `baseline-schema.sql`: a fresh `migration:run` then `pg_dump --schema-only`
-      must match, apart from the migrations table.
-- [ ] **`MigratorFactoryService` → `MigratorService`** on `orm.migrator` (names confirmed in phase 01).
-      Keep `listMigrationFiles` semantics, and keep reading executed names straight from the table so
-      `status` can report `missing` files.
-- [ ] **Commands** (same names, options, output and exit codes; a failing command exits with 1):
-
-  | Command | New implementation |
-  | ------- | ------------------ |
-  | `migration:make <name>` | Writes the stub. **`--diff`** writes `up`/`down` from the entity/schema diff |
-  | `migration:run` | `migrator.up()` |
-  | `migration:rollback [--till N]` | `migrator.down()` N steps (keep the number parsing fixed in the upgrade) |
-  | `migration:refresh` | Drop all schema objects including the migrations table, then `up()` |
-  | `migration:status` | `up` / `pending` / `missing`. Read-only. Works on an empty database |
-  | `migration:check` (new) | Exits 1 when the entities need SQL the migrations do not contain. Added to CI in phase 10 |
-  | `database:create` / `database:drop` | Schema generator `createDatabase` / `dropDatabase` (connects to the maintenance database) |
-  | `seeder` | Same seeder interface. Runs inside `RequestContext.create` + `createManaged`, so seeders use repositories without passing an EntityManager |
-  | `oauth:generate-client` | Uses `ClientRepository` inside a request context + managed transaction |
-
-- [ ] **Every CLI command that touches the database runs inside a request context**, either from a
-      shared wrapper in the command runner or with `@EnsureRequestContext()` on the service.
-      `tinker` creates one context for the REPL session and exposes `em` and the repositories.
-- [ ] **Stub** (`migration.stub`): a `Migration` class with commented `this.addSql` examples, compiling
-      under `noUnusedParameters`.
-- [ ] **Adoption note for derived projects** (documentation only, in AGENTS.md / this file): to move
-      an existing database, create `mikro_orm_migrations`, insert one row per name in `SequelizeMeta`,
-      run `migration:status` to confirm nothing is pending, then drop `SequelizeMeta`.
-- [ ] Update or replace the CLI service specs (`create-database`, `drop-database`,
-      `refresh-migration`, `migration-status`, `seeder`) following AGENTS.md test rules. Add an e2e
-      or integration test that runs `run → status → rollback → status` on a scratch database.
+- [ ] **Standalone Sequelize in the migrator.** `MigratorFactoryService` stops injecting the app's
+      `@InjectConnection()` Sequelize, which goes away in phase 09:
+  - it builds its own `new Sequelize(...)` from `databases.default` (host, port, user, password,
+    database, timezone, logging through `LoggingService` when `DB_DEBUG=true`), with no models,
+    no CLS, a small pool, and closes it when the command ends;
+  - umzug gets the same `context` (`QueryInterface`), `storage` (`SequelizeStorage`) and
+    per-migration `up` / `down` wiring as today;
+  - `executedNames()` still reads `SequelizeMeta` directly, so `status` can report `missing`.
+- [ ] **`migration:refresh`** uses the same standalone instance: drop schema objects, then run every
+      migration (same behaviour as now).
+- [ ] **`database:create` / `database:drop`**: connect to the `postgres` maintenance database, not the
+      target, and run `CREATE` / `DROP DATABASE` with a quoted identifier. **This fixes the known
+      issue**: `database:create` fails on a fresh checkout today. Use MikroORM's schema generator
+      (`createDatabase` / `dropDatabase`) if phase 01 confirms it connects to the maintenance
+      database; otherwise use the standalone `Sequelize` / `pg` client.
+- [ ] **`migration:check` (new, read-only).** Boots the app's MikroORM and asks the schema generator
+      for the SQL needed to make the migrated database match the entities. It exits 1 and prints
+      that SQL when the result is not empty. Phase 10 runs it in CI after `migration:run`.
+- [ ] **Commands that use repositories** run inside a request context and a managed transaction
+      (`RequestContext.create` + `createManaged`, or `@EnsureRequestContext()` on the service):
+  - `seeder` (same seeder interface; seeders use repositories, no EntityManager passed around);
+  - `oauth:generate-client` (`ClientRepository`);
+  - `tinker` opens one context for the REPL session and exposes `em` and the repositories.
+- [ ] **Specs**: keep the migration command specs. They should now construct the standalone
+      migrator instead of mocking the app connection. Add an integration test on a scratch database:
+      `database:create → migration:run → status → rollback --till 2 → status → refresh →
+      migration:check → database:drop`.
 
 ## Check
 
-- On a fresh database: `database:create`, `migration:run`, `migration:status` (all `up`),
-  `migration:rollback --till 2`, `migration:status`, `migration:refresh`, `migration:check` (clean)
-  all work, from both `npm run app:command` and the built `dist/cli.js`.
-- `migration:make test --diff` with no entity changes writes nothing (or an empty migration, as
-  documented).
+- The six migration files are byte-for-byte unchanged (`git diff --stat master -- src/databases/migrations`
+  is empty).
+- On a scratch database, run every command from both `npm run app:command` and `dist/cli.js`:
+  `database:create`, `migration:run`, `migration:status` (all `up`), `migration:rollback --till 2`,
+  `migration:status`, `migration:refresh`, `migration:check` (clean), `database:drop`.
+- After `migration:run`, `pg_dump --schema-only` matches `baseline-schema.sql`.
 
 ## Outcome
 
