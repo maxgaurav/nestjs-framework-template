@@ -37,6 +37,12 @@ Two query limitations have come up again and again in projects built on this tem
 - there is no relation-exists API, so each `whereHas` is a string literal that interpolates values;
 - syncing child collections takes hundreds of lines of hand-written diff code.
 
+Sequelize itself is **not** removed completely. The migrations keep their current umzug +
+`QueryInterface` pattern (decision 9), which needs only the small, stable schema-building part of
+`sequelize`. Models, repositories, transactions, pagination and tests move to MikroORM, and so do
+the dependencies that are no longer maintained (`sequelize-typescript`, `cls-hooked`,
+`nestjs-sequelize-paginate`).
+
 ## Why MikroORM (and not Prisma or Drizzle)
 
 Scored against what the template needs:
@@ -49,7 +55,7 @@ Scored against what the template needs:
 | Simple pagination now, cursor later | ✅ (package) | ✅ `findAndCount`, `findByCursor` | ❌ build it | 🟡 |
 | Record events with change detection, after commit | ✅ hooks | ✅ subscribers + change sets | ❌ build it | ❌ |
 | Implicit transactions (no `transaction` passed around) + rollback per test | ✅ cls-hooked | ✅ request/transaction context (`AsyncLocalStorage`), savepoints | 🟡 adapter | 🟡 adapter, no savepoints |
-| Migrations with `up` **and** `down`, status, rollback | ✅ umzug | ✅ built-in migrator | ❌ no `down` | ❌ no `down` |
+| Migrations with `up` **and** `down`, status, rollback | ✅ umzug | ✅ (we keep umzug, decision 9) | ❌ no `down` | ❌ no `down` |
 | Child collection sync | ❌ by hand | ✅ Unit of Work diffs collections | ❌ by hand | ✅ nested writes |
 | Maintained, NestJS 12, ESM | ⚠️ | ✅ `@mikro-orm/nestjs` 7.1 (peer `^12`) | ✅ | ✅ |
 
@@ -71,7 +77,7 @@ Phase 01 is a **go/no-go gate** for the risky part (test rollback through the re
 | After commit | `EventRegisterCallbackService` → `transaction.afterCommit()` |
 | Not found | `rejectOnEmpty` → `EmptyResultError` → `notFoundPipe` / `NotFoundConverterInterceptor` / `WebGuard` → 404 |
 | Pagination | `nestjs-sequelize-paginate` replaced by `OverwritePaginateService` (`PaginateOverwriteModule`), `PaginationResource` |
-| Migrations | 6 umzug migrations (`QueryInterface`), `SequelizeMeta`, `MigratorFactoryService` |
+| Migrations | 6 umzug migrations (`QueryInterface`), `SequelizeMeta`, `MigratorFactoryService`. **Unchanged by this plan** (decision 9) |
 | DB CLI | `database:create`, `database:drop`, `migration:make` / `run` / `rollback` / `refresh` / `status`, `seeder`, `oauth:generate-client` |
 | Health | `SequelizeHealthIndicator` |
 | Config | `src/environment/configs/databases.ts`: pool, timezone, debug logging, read/write replicas |
@@ -109,11 +115,11 @@ re-takes the baseline after the OAuth phases. What changes:
 | `@mikro-orm/core` | `^7.2` | Node ≥ 22.17 (we run 26) |
 | `@mikro-orm/postgresql` | `^7.2` | Kysely-based SQL layer (no Knex in v7); pins `pg` 8.23.1 |
 | `@mikro-orm/decorators` | `^7.2` | Decorators moved out of core in v7; we use the legacy (`experimentalDecorators`) flavour, like Nest |
-| `@mikro-orm/migrations` | `^7.2` | Built-in migrator (umzug is no longer a dependency) |
 | `@mikro-orm/nestjs` | `^7.1` | Peer `@nestjs/*` `^11 \|\| ^12` |
 | `@nestjs/terminus` | keep `^12` | Ships `MikroOrmHealthIndicator` |
-| **Removed** | | `sequelize`, `sequelize-typescript`, `@nestjs/sequelize`, `nestjs-sequelize-paginate`, `cls-hooked`, `@types/cls-hooked`, `umzug`, `pg-hstore` |
-| **Not used** | | `@mikro-orm/cli` (we keep our own `nest-commander` commands), `@mikro-orm/reflection` (ts-morph reads TS sources; we run compiled `dist/`), `@nestjs-cls/transactional` (MikroORM's own context covers it) |
+| `umzug`, `sequelize`, `pg-hstore` | **kept, migrations only** | The migration pattern does not change (decision 9). `sequelize` only provides `QueryInterface` / `DataTypes` to migrations and the `SequelizeMeta` storage, through a standalone, model-free instance created by the migrator |
+| **Removed** | | `sequelize-typescript`, `@nestjs/sequelize`, `nestjs-sequelize-paginate`, `cls-hooked`, `@types/cls-hooked` |
+| **Not used** | | `@mikro-orm/migrations` (umzug stays), `@mikro-orm/cli` (we keep our own `nest-commander` commands), `@mikro-orm/reflection` (ts-morph reads TS sources; we run compiled `dist/`), `@nestjs-cls/transactional` (MikroORM's own context covers it) |
 
 ## Phases
 
@@ -129,7 +135,7 @@ Sequelize and MikroORM **run side by side** from phase 02 until phase 09 removes
 | 05 | [Repositories and call sites](./05-repositories.md) | 04 | ⬜ |
 | 06 | [Pagination and query helpers](./06-pagination-and-query-helpers.md) | 05 | ⬜ |
 | 07 | [Entity events](./07-entity-events.md) | 05 | ⬜ |
-| 08 | [Migrations and database CLI](./08-migrations-and-cli.md) | 03 | ⬜ |
+| 08 | [Database CLI next to the unchanged migrations](./08-migrations-and-cli.md) | 03 | ⬜ |
 | 09 | [Remove Sequelize](./09-remove-sequelize.md) | 05–08 | ⬜ |
 | 10 | [AGENTS.md, CI and final verification](./10-docs-ci-verification.md) | all | ⬜ |
 
@@ -170,10 +176,16 @@ Phases 06, 07 and 08 are independent of each other.
 8. **The pagination response shape stays byte-for-byte** (`PaginationResource`). A small
    `paginate()` in `BaseRepository` replaces `nestjs-sequelize-paginate` and
    `PaginateOverwriteModule`.
-9. **Migrations move to MikroORM's migrator.** The existing six are rewritten as SQL migrations
-   (`this.addSql`) that produce the same schema, keeping their names. Command names and options
-   (`migration:run`, `rollback --till N`, `status`, …) stay. A new `migration:check` fails CI when
-   entities and migrations drift.
+9. **The migration pattern does not change.** The six existing migrations, the
+   `export default { up, down }` format with `QueryInterface`, the umzug runner, the `SequelizeMeta`
+   table, the stub and every migration command stay as they are:
+   - the migrator builds its own **standalone, model-free `Sequelize` instance** from the same
+     database config, used only by the migration commands;
+   - the app itself (HTTP, repositories, tests) never touches Sequelize;
+   - projects built on the template need no migration-table changeover.
+
+   The only addition is a read-only `migration:check`. It uses MikroORM's schema diff and fails CI
+   when the entities no longer match what the migrations build.
 10. **Environment variable names stay the same.** Only the config loader and its types change.
 
 ## Main risks
@@ -188,8 +200,9 @@ Phases 06, 07 and 08 are independent of each other.
 | `pg` copies: `@mikro-orm/postgresql` pins `pg` 8.23.1. The global INT8 parser (`registerPgTypeParsers`) only applies to the copy it was registered on | `npm ls pg` must show one deduped copy. Also map bigint ids with `BigIntType('number')` in entities, so the result no longer depends on the global parser |
 | Behaviour hidden in `toJSON()` (password removal) | `@Property({ hidden: true })` + resource `@Expose` lists. Compare against the baseline OpenAPI and e2e |
 | Bulk native operations (`nativeUpdate` / `nativeDelete` / `insertMany`) skip subscribers | Documented. Repositories emit record events themselves for bulk writes (phase 07) |
-| Exact v7 API names (`populateWhere`, `raw()` keys, `@Formula` signature, migrator methods) | Phase 01 confirms each one in the spike before the plan relies on it |
-| Projects derived from this template already have `SequelizeMeta` | Documented adoption step in phase 08 (copy migration names into the MikroORM table). Not automated |
+| Exact v7 API names (`populateWhere`, `raw()` keys, `@Formula` signature, schema diff) | Phase 01 confirms each one in the spike before the plan relies on it |
+| `sequelize` stays installed for migrations, so someone may use it in app code again | Only the migrator (`src/cli-commands/services/migrator-factory/`) and migration files may import it. Phase 09 adds a grep check for this, and AGENTS.md states the rule |
+| Entities and migrations are written separately, so they can drift apart | `migration:check` (MikroORM schema diff against the migrated database) runs in CI |
 
 ## Known issues found while writing the plan
 
@@ -198,6 +211,7 @@ Phases 06, 07 and 08 are independent of each other.
 | Read-replica config defaults the port to **3306** (MySQL) for a PostgreSQL connection (`readWriteClusterSettings`, both `write` and `read`) | Fix in phase 02 (default 5432) |
 | `PaginationResource.itemCount` is the page size, not the number of items returned | Kept as-is for API compatibility (decision 8); noted for a versioned fix |
 | `RefreshTokenRepoService.consumeToken` deletes the old access token in `Promise.all` alongside the inserts | Becomes ordered Unit-of-Work changes in phase 05 |
+| `database:create` runs `CREATE DATABASE` over a connection **to the database it is creating**, so it always fails on a fresh checkout ("database … does not exist", exit 1). AGENTS.md lists it as a fresh-checkout step | Fix in phase 08 (connect to the `postgres` maintenance database) |
 
 ## Follow-ups (out of scope)
 
