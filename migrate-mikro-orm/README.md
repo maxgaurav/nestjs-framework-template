@@ -1,6 +1,7 @@
 # Migration plan: Sequelize → MikroORM 7
 
-Status: **not started**. Plan written 2026-11-24 against `master` @ `3b87f62`.
+Status: **in progress** on branch `feature/migrate-mikro-orm`. Phase 01 done: the spike result is
+**GO**. Plan written 2026-11-24 against `master` @ `3b87f62`.
 
 Docs:
 [MikroORM](https://mikro-orm.io/docs) ·
@@ -128,7 +129,7 @@ Sequelize and MikroORM **run side by side** from phase 02 until phase 09 removes
 
 | #  | Phase | Depends on | Status |
 | -- | ----- | ---------- | ------ |
-| 01 | [Baseline and go/no-go spike](./01-baseline-and-spike.md) | OAuth 01, 02a, 10, 03 | ⬜ |
+| 01 | [Baseline and go/no-go spike](./01-baseline-and-spike.md) | – | ✅ done (GO) |
 | 02 | [MikroORM setup next to Sequelize](./02-mikro-orm-setup.md) | 01 (GO) | ⬜ |
 | 03 | [Entities and schema parity](./03-entities.md) | 02 | ⬜ |
 | 04 | [Transactions, after-commit and the e2e harness](./04-transactions-and-testing.md) | 03 | ⬜ |
@@ -193,6 +194,7 @@ Phases 06, 07 and 08 are independent of each other.
 | Risk | Mitigation |
 | ---- | ---------- |
 | **E2E isolation.** Factories plus supertest requests must all run inside one rolled-back test transaction, with route transactions as savepoints | Phase 01 gate. Our own context middleware (decision 3). Port `test/transaction/transaction.e2e-spec.ts` first with its assertions unchanged |
+| **A nested transaction can lose the parent's unflushed changes** (found in the spike, S3): the nested fork flushes them inside its savepoint, and a rollback discards them while the parent thinks they are saved | `createManaged` flushes the current scope before nesting (phase 04). The spike's nested-failure e2e test is kept as a regression test |
 | **Flush saves every dirty managed entity**, not just the one you meant (Sequelize ignores `set()` without `save()`) | Display-only values become `persist: false` / `@Formula`. Review every `set`/`setAttributes` call site in phase 05. AGENTS.md rule |
 | **Errors show up at flush**, not where the change was made (unique constraint, FK) | Flush explicitly inside `try` where a constraint error is handled. Covered by e2e |
 | Global-context errors in CLI, listeners, cluster IPC, tinker | `@EnsureRequestContext()` / `RequestContext.create()` at each non-HTTP entry. Boot the cluster and run every CLI command in phase 10 |

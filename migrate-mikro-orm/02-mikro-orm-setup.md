@@ -37,8 +37,11 @@ Nothing reads or writes through MikroORM yet.
       next to `SequelizeModule`. It exports `MikroOrmModule`.
 - [ ] **Request context middleware** `src/databases/middlewares/request-context/request-context.middleware.ts`:
       reuse `RequestContext.currentRequestContext()` if one exists, otherwise
-      `RequestContext.create(orm.em, next)`. Apply it to all routes in `DatabasesModule.configure`.
-      This is the middleware the phase 04 test harness relies on.
+      `RequestContext.create(orm.em, next)`. Apply it to all routes (`'{*splat}'`) in
+      `DatabasesModule.configure`. The e2e harness puts requests in a `TransactionContext`, which
+      takes precedence (spike S1), so this middleware stays test-agnostic. Port it from
+      `spike/mikro-orm`, together with `MikroOrmConfigService` (`ReflectMetadataProvider`,
+      `driver: PostgreSqlDriver` on `forRootAsync`).
 - [ ] **Health**: add `MikroOrmHealthIndicator.pingCheck('database-default')` next to the Sequelize
       check. Phase 09 removes the Sequelize one. Keep the `GET /health` response shape.
 - [ ] **Entry points**: nothing to register for MikroORM (no global CLS binding). Leave
