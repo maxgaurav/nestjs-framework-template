@@ -22,6 +22,9 @@ they kept writing by hand: relation exists, scopes, default scopes, computed col
 
 ## Query helpers (`src/databases/query/`)
 
+- [ ] Spike S5 confirmed the SQL: `$some` → `id IN (select … inner join …)`, `$none` →
+      `id NOT IN (…)`, and `raw((alias) => …, params)` as a condition-only key (`[raw(...)]: []`)
+      is parameterized.
 - [ ] **`whereExists(fromSql, params)`**: a raw-key fragment using the alias callback. It produces
       `EXISTS (SELECT 1 FROM … WHERE … = <alias>.id …)` with bound parameters. Use it for negative
       filters (`NOT EXISTS`), correlated conditions, and hot search queries.

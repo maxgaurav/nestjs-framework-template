@@ -22,8 +22,18 @@ create. The Sequelize models stay in use until phase 05.
 - Circular imports (`AccessToken` ↔ `User` etc.) keep the `() => X` thunk and use `Rel<X>` / `Ref<X>`
   for the property type, so decorator metadata never references an uninitialised class.
 - Required properties use `!`; optional ones are `?` or `| null` to match the column. The
-  AGENTS.md `declare` rule does **not** apply to entities: MikroORM does not run constructors on
-  hydration. Phase 10 rewrites that rule.
+  AGENTS.md `declare` rule does **not** apply to entities: class fields and initializers survive
+  hydration (spike S10). Phase 10 rewrites that rule.
+- Properties the database, `onCreate` or an initializer fills (`created_at`, `updated_at`,
+  `is_revoked`, …) are typed `Opt<T>`, so `em.create()` does not require them (spike).
+- **Schema object names match the migrations**, so `migration:check` is empty. The spike diff was
+  names only:
+  - FK constraint names (`oauth_access_tokens_client_id_oauth_clients_fk`,
+    `client_id_oauth_clients_id_fk`, …);
+  - the unique constraint name `users_email_key`;
+  - the FK indexes (`oauth_access_tokens_client_id`, …) declared with `@Index({ name })`.
+  Set them explicitly on the entities, or with a naming strategy if the existing names follow a
+  rule (they do not all follow one).
 - `id` for numeric PKs: `bigint` mapped to `number` (`type: new BigIntType('number')`).
 - `password` uses `hidden: true` (replaces `toJSON()` stripping it).
 - Base classes:
