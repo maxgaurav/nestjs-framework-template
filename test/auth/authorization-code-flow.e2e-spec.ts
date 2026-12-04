@@ -8,6 +8,7 @@ import { userFactory } from '../factories/user.factory.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
 import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
 import { AuthorizationChallengeModel } from '../../src/databases/models/oauth/authorization-challenge.model.js';
+import { HashEncryptService } from '../../src/auth/services/hash-encrypt/hash-encrypt.service.js';
 import { AccessTokenModel } from '../../src/databases/models/oauth/access-token.model.js';
 
 /**
@@ -29,12 +30,14 @@ describe('Authorization code flow (e2e)', () => {
     await app.close();
   });
 
-  /** Runs the web login and returns the redirect back to the client */
-  const loginForCode = async (
+  /** Runs the web login and returns the final response (the redirect back to the client) */
+  const loginResponse = async (
     client: ClientModel,
     email: string,
     extraQuery: Record<string, string> = {},
     grantType: GrantTypes = GrantTypes.AuthorizationCode,
+    transformToken: (token: string) => Promise<string> | string = (token) =>
+      token,
   ) => {
     const browser = request.agent(app.getHttpServer());
 
@@ -70,12 +73,26 @@ describe('Authorization code flow (e2e)', () => {
       passwordPage.text,
     )?.[1];
 
-    const login = await browser
+    return browser
       .post('/oauth/authorization/login')
       .type('form')
       .set('Accept', 'text/html')
-      .send({ token: passwordToken, email, password })
-      .expect(HttpStatus.FOUND);
+      .send({
+        token: await transformToken(passwordToken!),
+        email,
+        password,
+      });
+  };
+
+  /** Runs the web login and returns the redirect back to the client */
+  const loginForCode = async (
+    client: ClientModel,
+    email: string,
+    extraQuery: Record<string, string> = {},
+    grantType: GrantTypes = GrantTypes.AuthorizationCode,
+  ) => {
+    const login = await loginResponse(client, email, extraQuery, grantType);
+    expect(login.status).toEqual(HttpStatus.FOUND);
     return new URL(login.headers['location'] as string);
   };
 
@@ -254,6 +271,74 @@ describe('Authorization code flow (e2e)', () => {
       expect(response.body).not.toHaveProperty('scopes');
       expect(response.body).not.toHaveProperty('scope');
     }));
+
+  describe('authorization form token', () => {
+    /**
+     * Flips one bit of the ciphertext byte that encrypts plaintext[index], for both the legacy
+     * format (hex, AES-CTR: byte i encrypts plaintext[i]) and v2 (iv | tag | ciphertext)
+     */
+    const flipBitAt = (token: string, index: number): string => {
+      if (/^[0-9a-f]+$/.test(token)) {
+        const bytes = Buffer.from(token, 'hex');
+        bytes[index] = bytes[index]! ^ 1;
+        return bytes.toString('hex');
+      }
+      const [version, payload] = token.split('.');
+      const bytes = Buffer.from(payload!, 'base64url');
+      const offset = 12 + 16 + index;
+      bytes[offset] = bytes[offset]! ^ 1;
+      return `${version}.${bytes.toString('base64url')}`;
+    };
+
+    // Regression: AES-CTR with a fixed IV and no integrity check. Flipping a ciphertext bit
+    // flipped the same plaintext bit, so a tampered token signed in with a changed request.
+    it('refuses a token with one flipped bit', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.AuthorizationCode);
+        const user = await userFactory(app, { password });
+        const hashEncrypt = app.get(HashEncryptService);
+
+        const login = await loginResponse(
+          client,
+          user.email,
+          {},
+          GrantTypes.AuthorizationCode,
+          async (token) => {
+            const plaintext = await hashEncrypt.decrypt(token);
+            // Inside the state value, so the JSON stays valid: 'o' becomes 'n'
+            return flipBitAt(token, plaintext.indexOf('opaque-state'));
+          },
+        );
+
+        // Refused: the web form sends the user back to the password step, never to the client
+        const location = String(login.headers['location'] ?? '');
+        expect(location.startsWith(redirectUrl)).toBe(false);
+        expect(location).not.toContain('code=');
+      }));
+
+    it('refuses a form token past its 30 minutes', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.AuthorizationCode);
+        const user = await userFactory(app, { password });
+        const hashEncrypt = app.get(HashEncryptService);
+
+        const login = await loginResponse(
+          client,
+          user.email,
+          {},
+          GrantTypes.AuthorizationCode,
+          // The same request, encrypted as one that expired a second ago
+          async (token) =>
+            hashEncrypt.encrypt(await hashEncrypt.decrypt(token), {
+              ttlMs: -1000,
+            }),
+        );
+
+        const location = String(login.headers['location'] ?? '');
+        expect(location.startsWith(redirectUrl)).toBe(false);
+        expect(location).not.toContain('code=');
+      }));
+  });
 
   describe('PKCE', () => {
     const pkceCode = async (client?: ClientModel): Promise<string> => {

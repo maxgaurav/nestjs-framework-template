@@ -1,6 +1,6 @@
 # 10 — Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM
 
-**Status: not started.** Runs **before** the MikroORM migration, right after phase 02a (README,
+**Status: in progress** (AES-256-GCM done; RSA, argon2id, other hashes and docs open). Runs **before** the MikroORM migration, right after phase 02a (README,
 order). It only needs phase 02a (hashed client secrets).
 
 Goal: stronger algorithms everywhere the server signs, hashes or encrypts, without logging everyone
@@ -63,18 +63,18 @@ being detected.
 
 ### AES-256-GCM for encryption
 
-- [ ] `encrypt`: random 12-byte IV per call, AES-256-GCM, 16-byte tag; output
+- [x] `encrypt`: random 12-byte IV per call, AES-256-GCM, 16-byte tag; output
       `v2.<base64url(iv | tag | ciphertext)>`.
-- [ ] Key: HKDF-SHA-512 over `APP_SECRET` with a fixed salt and `info = 'hash-encrypt:v2'`
+- [x] Key: HKDF-SHA-512 over `APP_SECRET` with a fixed salt and `info = 'hash-encrypt:v2'`
       (`crypto.hkdf`), derived once at boot.
-- [ ] `decrypt`: only `v2.` values; a wrong tag or format throws, and callers map it to the same
+- [x] `decrypt`: only `v2.` values; a wrong tag or format throws, and callers map it to the same
       422 as today (`AuthorizationLoginStrategy.decryptToken`).
-- [ ] Put an issue time in the authorization form token and refuse tokens older than 30 minutes.
-- [ ] Keep the old CTR decryption as `decryptLegacyCtr()`, marked `@deprecated`, for projects built
+- [x] Put an issue time in the authorization form token and refuse tokens older than 30 minutes.
+- [x] Keep the old CTR decryption as `decryptLegacyCtr()`, marked `@deprecated`, for projects built
       on the template that stored values encrypted with it, so they can re-encrypt. The template
       itself does not call it. `APP_ENCRYPT_HEX_KEY` is read only by that method; document its
       removal.
-- [ ] Deploy note: login pages open during the deploy fail once and the user restarts sign-in
+- [x] Deploy note: login pages open during the deploy fail once and the user restarts sign-in
       (the form token format changes).
 
 ### Other hashes
@@ -100,10 +100,10 @@ being detected.
       key are refused.
 - [ ] e2e: a user with a bcrypt hash signs in, and the stored hash is now `$argon2id$`; a wrong
       password does not rehash.
-- [ ] e2e: a tampered authorization form token (one flipped byte) → 422, no redirect; a token older
+- [x] e2e: a tampered authorization form token (one flipped byte) → 422, no redirect; a token older
       than 30 minutes → 422.
-- [ ] Unit: PHC encode/decode round trip; parameter minimums enforced; GCM round trip and tamper
-      detection; HKDF key derivation is stable for one secret.
+- [ ] Unit: PHC encode/decode round trip; parameter minimums enforced. (Done: GCM round trip and
+      tamper detection; HKDF key derivation is stable for one secret.)
 
 ## Check
 
@@ -129,4 +129,23 @@ improvising.
 
 ## Outcome
 
-_Not run yet._
+### Part 1: AES-256-GCM (2026-12-04, committed)
+
+- `HashEncryptService.encrypt(value, { ttlMs? })`: AES-256-GCM, random 12-byte IV, 16-byte tag,
+  `v2.<base64url(iv | tag | ciphertext)>`. The plaintext is a small envelope `{ d, exp? }`, so an
+  expiry is checked inside `decrypt` (it cannot be removed without breaking the tag).
+- Key: `deriveEncryptionKey(APP_SECRET)` = HKDF-SHA-512 (salt `nestjs-template:hash-encrypt`, info
+  `hash-encrypt:v2`), derived at boot.
+- `decrypt` accepts only `v2.` values and rejects a changed, truncated, malformed or expired one.
+- The authorization form token expires after `AUTHORIZATION_FORM_TOKEN_TTL_MS` (30 minutes).
+- `decryptLegacyCtr` (`@deprecated`) keeps the old CTR decryption for derived projects; the
+  template never calls it, and only it reads `APP_ENCRYPT_HEX_KEY`.
+- **Difference from the plan:** a refused form token on the login step does not answer 422 to a
+  browser. The web flow's error handling sends the user back to the password step (302 to its own
+  page), as it already did for other invalid input. The tests assert what matters: no redirect to
+  the client and no code. JSON clients still get 422 from `decryptToken`.
+- The tampered-token test failed first: under CTR, flipping one bit inside `state` signed in and
+  redirected to the client with a code and the changed state.
+- Deploy note: login pages open during the deploy fail once (the old token format is refused), and
+  the user restarts sign-in.
+- Checks: build, typecheck, lint pass; `npm test` 313 passed; `npm run test:e2e` 95 passed.
