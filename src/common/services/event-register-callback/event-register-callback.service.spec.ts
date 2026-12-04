@@ -1,25 +1,34 @@
 import { Logger } from '@nestjs/common';
-import type { Transaction } from 'sequelize';
 import { EventRegisterCallbackService } from './event-register-callback.service.js';
+import {
+  type ManagedScope,
+  runInManagedScope,
+} from '../../../transaction-manager/managed-scope.js';
 
 describe('EventRegisterCallbackService', () => {
   const service = new EventRegisterCallbackService();
 
-  const transactionDouble = () => {
-    const handlers: (() => Promise<void> | void)[] = [];
+  /** Registers inside a managed scope; `commit` runs its queue as TransactionProviderService does */
+  const inScope = <T>(register: () => T) => {
+    const scope: ManagedScope = { afterCommit: [] };
+    let registered!: T;
+    void runInManagedScope(scope, () => {
+      registered = register();
+      return Promise.resolve();
+    });
     return {
-      transaction: {
-        afterCommit: (handler: () => Promise<void> | void) =>
-          handlers.push(handler),
-      } as unknown as Transaction,
-      commit: () =>
-        Promise.all(handlers.map((handler) => Promise.resolve(handler()))),
+      registered,
+      commit: async () => {
+        for (const afterCommit of scope.afterCommit) {
+          await afterCommit();
+        }
+      },
     };
   };
 
   // Regression: without a transaction the callback only ran when the caller invoked the
   // returned executioner, although the contract (AGENTS.md) says it runs immediately
-  it('runs the callback immediately when there is no transaction', () => {
+  it('runs the callback immediately outside a managed scope', () => {
     const callback = vi.fn(() => 'done');
 
     service.registerEventCallBacks(callback);
@@ -36,11 +45,12 @@ describe('EventRegisterCallbackService', () => {
     expect(callback).toHaveBeenCalledTimes(1);
   });
 
-  it('runs the callback only after the transaction commits', async () => {
-    const { transaction, commit } = transactionDouble();
+  it('runs the callback only after the managed scope commits', async () => {
     const callback = vi.fn(() => Promise.resolve());
 
-    const executioner = service.registerEventCallBacks(callback, transaction);
+    const { registered: executioner, commit } = inScope(() =>
+      service.registerEventCallBacks(callback),
+    );
 
     expect(callback).not.toHaveBeenCalled();
     await executioner();
@@ -82,11 +92,10 @@ describe('EventRegisterCallbackService', () => {
     const logSpy = vi
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
-    const { transaction, commit } = transactionDouble();
-
-    service.registerEventCallBacks(
-      () => Promise.reject(new Error('after commit')),
-      transaction,
+    const { commit } = inScope(() =>
+      service.registerEventCallBacks(() =>
+        Promise.reject(new Error('after commit')),
+      ),
     );
     await commit();
 

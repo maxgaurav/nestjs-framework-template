@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import type { Transaction } from 'sequelize';
 import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 import type { AuthorizationChallengeModel } from '../../../databases/models/oauth/authorization-challenge.model.js';
 import type { UserModel } from '../../../databases/models/user.model.js';
@@ -27,12 +26,10 @@ export class AuthorizationCompletionService {
    * Issues the code (an authorization challenge) for the request's grant type
    * @param user who signed in
    * @param authorization what they authorize
-   * @param transaction
    */
   public complete(
     user: UserModel,
     authorization: AuthorizationDto,
-    transaction?: Transaction,
   ): Promise<AuthorizationChallengeModel> {
     switch (authorization.grant_type) {
       case GrantTypes.PKCE:
@@ -44,14 +41,12 @@ export class AuthorizationCompletionService {
             algorithm: authorization.algorithm as string,
             redirect_uri: authorization.redirect_url,
           },
-          transaction,
         );
       case GrantTypes.AuthorizationCode:
         return this.authorizationChallengeRepo.createForAuthorizationCode(
           user,
           authorization.client_id,
           authorization.redirect_url,
-          transaction,
         );
       default:
         return Promise.reject(

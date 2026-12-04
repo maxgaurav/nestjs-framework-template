@@ -1,6 +1,8 @@
 import { HttpStatus } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { getModelToken } from '@nestjs/sequelize';
+import { MikroORM } from '@mikro-orm/core';
+import { EntityManager } from '@mikro-orm/postgresql';
 import { faker } from '@faker-js/faker';
 import request from 'supertest';
 import { basicE2eSetup, managedTransaction } from '../basic-e2e-setup.js';
@@ -8,20 +10,23 @@ import { userFactory } from '../factories/user.factory.js';
 import { clientFactory } from '../factories/client.factory.js';
 import { UserModel } from '../../src/databases/models/user.model.js';
 import { AccessTokenModel } from '../../src/databases/models/oauth/access-token.model.js';
+import { UserEntity } from '../../src/databases/entities/user.entity.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
 import {
   TransactionProbeModule,
   TransactionProbeState,
 } from './transaction-probe.module.js';
 
-describe('E2E transaction setup (cls-hooked)', () => {
+describe('E2E transaction setup', () => {
   let app: NestExpressApplication;
-  let users: typeof UserModel;
   let state: TransactionProbeState;
+  /** Outside any test transaction: sees only committed rows */
+  const committedUser = (email: string) =>
+    app.get(MikroORM).em.fork().findOne(UserEntity, { email });
+  const email = () => faker.internet.email().toLowerCase();
 
   beforeAll(async () => {
     [app] = await basicE2eSetup({ rootModule: TransactionProbeModule });
-    users = app.get<typeof UserModel>(getModelToken(UserModel));
     state = app.get(TransactionProbeState);
   });
 
@@ -33,11 +38,13 @@ describe('E2E transaction setup (cls-hooked)', () => {
     await app.close();
   });
 
+  // Legacy: the OAuth flow still writes through Sequelize (phase 05 of the MikroORM migration)
   it('lets guards and validators see data created in the test transaction', async () => {
+    const users = app.get<typeof UserModel>(getModelToken(UserModel));
     const password = 'Secret-password-1';
 
-    const email = await managedTransaction(app, async () => {
-      // Created without passing a transaction: joins the test transaction via CLS
+    const userEmail = await managedTransaction(app, async () => {
+      // Created without passing a transaction: joins the test transaction
       const client = await clientFactory(app, GrantTypes.ImplicitPassword);
       const user = await userFactory(app, { password });
 
@@ -61,7 +68,7 @@ describe('E2E transaction setup (cls-hooked)', () => {
         }),
       );
 
-      // Written by the request's child transaction, visible to the parent
+      // Written by the request's savepoint, visible to the test transaction
       expect(
         await app
           .get<typeof AccessTokenModel>(getModelToken(AccessTokenModel))
@@ -72,41 +79,106 @@ describe('E2E transaction setup (cls-hooked)', () => {
     });
 
     // Everything was rolled back with the test transaction
-    expect(await users.findOne({ where: { email } })).toBeNull();
+    expect(await users.findOne({ where: { email: userEmail } })).toBeNull();
   });
 
-  it('commits the request child transaction into the test transaction and runs after-commit callbacks', async () => {
-    const email = faker.internet.email().toLowerCase();
+  it('commits the request scope into the test transaction and runs after-commit callbacks', async () => {
+    const created = email();
 
-    await managedTransaction(app, async () => {
+    await managedTransaction(app, async (em) => {
       await request(app.getHttpServer())
         .post('/transaction-probe/users')
-        .set('Accept', 'application/json')
-        .send({ email })
+        .send({ email: created })
         .expect(HttpStatus.CREATED);
 
-      expect(await users.findOne({ where: { email } })).not.toBeNull();
-      expect(state.committedEmails).toEqual([email]);
+      em.clear();
+      expect(await em.findOne(UserEntity, { email: created })).not.toBeNull();
+      expect(state.committedEmails).toEqual([created]);
     });
 
-    expect(await users.findOne({ where: { email } })).toBeNull();
+    expect(await committedUser(created)).toBeNull();
   });
 
   it('rolls back only the failed request, keeping earlier test data', async () => {
-    const failedEmail = faker.internet.email().toLowerCase();
+    const existing = email();
+    const failed = email();
 
-    await managedTransaction(app, async () => {
-      const existing = await userFactory(app);
+    await managedTransaction(app, async (em) => {
+      em.create(UserEntity, { email: existing });
+      await em.flush();
 
       await request(app.getHttpServer())
         .post('/transaction-probe/users')
-        .set('Accept', 'application/json')
-        .send({ email: failedEmail, fail: true })
+        .send({ email: failed, fail: true })
         .expect(HttpStatus.BAD_REQUEST);
 
-      expect(await users.findOne({ where: { email: failedEmail } })).toBeNull();
-      expect(await users.findByPk(existing.id)).not.toBeNull();
+      em.clear();
+      expect(await em.findOne(UserEntity, { email: failed })).toBeNull();
+      expect(await em.findOne(UserEntity, { email: existing })).not.toBeNull();
       expect(state.committedEmails).toEqual([]);
     });
+  });
+
+  it('releases a nested scope inside a request; the request callbacks wait for the request to commit', async () => {
+    const outer = email();
+    const nested = email();
+
+    await managedTransaction(app, async (em) => {
+      const response = await request(app.getHttpServer())
+        .post('/transaction-probe/users')
+        .send({ email: outer, nestedEmail: nested })
+        .expect(HttpStatus.CREATED);
+
+      // When the handler returned, only the nested scope had committed
+      expect(response.body.committedBeforeResponse).toEqual([nested]);
+      expect(state.committedEmails).toEqual([nested, outer]);
+
+      em.clear();
+      expect(await em.findOne(UserEntity, { email: outer })).not.toBeNull();
+      expect(await em.findOne(UserEntity, { email: nested })).not.toBeNull();
+    });
+  });
+
+  // Regression (spike S3): a nested scope used to flush the outer scope's pending changes inside
+  // its savepoint, and its rollback silently lost them
+  it('keeps the unflushed outer changes when a nested scope fails, dropping its row and callback', async () => {
+    const outer = email();
+    const nested = email();
+
+    await managedTransaction(app, async (em) => {
+      await request(app.getHttpServer())
+        .post('/transaction-probe/users')
+        .send({ email: outer, nestedEmail: nested, nestedFail: true })
+        .expect(HttpStatus.CREATED);
+
+      em.clear();
+      expect(await em.findOne(UserEntity, { email: outer })).not.toBeNull();
+      expect(await em.findOne(UserEntity, { email: nested })).toBeNull();
+      expect(state.committedEmails).toEqual([outer]);
+    });
+  });
+
+  it('really commits outside a test transaction, then runs the callbacks', async () => {
+    const created = email();
+    try {
+      await request(app.getHttpServer())
+        .post('/transaction-probe/users')
+        .send({ email: created })
+        .expect(HttpStatus.CREATED);
+
+      expect(await committedUser(created)).not.toBeNull();
+      expect(state.committedEmails).toEqual([created]);
+    } finally {
+      await app
+        .get(MikroORM)
+        .em.fork()
+        .nativeDelete(UserEntity, { email: created });
+    }
+  });
+
+  it('refuses database access outside any request or transaction context', async () => {
+    await expect(app.get(EntityManager).find(UserEntity, {})).rejects.toThrow(
+      /global EntityManager/,
+    );
   });
 });

@@ -27,13 +27,8 @@ describe('TransactionInterceptor', () => {
     expect(interceptor).toBeDefined();
   });
 
-  it('should create transaction and commit on success', async () => {
-    const requestSample = {};
-    const context = {
-      switchToHttp: () => ({
-        getRequest: () => requestSample,
-      }),
-    };
+  it('runs the handler inside a managed transaction', async () => {
+    const context = {};
     const transactionManager = module.get<TransactionProviderService>(
       TransactionProviderService,
     );
@@ -43,7 +38,7 @@ describe('TransactionInterceptor', () => {
       .spyOn(transactionManager, 'createManaged')
       .mockImplementation((callback: (value: any) => any) => {
         callbackCalled = true;
-        return callback('transaction');
+        return callback(undefined);
       });
 
     const nextHandler = {
@@ -56,11 +51,6 @@ describe('TransactionInterceptor', () => {
 
     expect(result).toEqual(true);
     expect(transactionSpy).toHaveBeenCalled();
-    expect(requestSample).toEqual(
-      expect.objectContaining({
-        scopeTransaction: 'transaction',
-      }),
-    );
     expect(callbackCalled).toEqual(true);
   });
 });
