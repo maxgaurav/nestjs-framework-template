@@ -37,7 +37,8 @@ HTTP request
       executioner return value and the "failures are logged, never unhandled" rule. Update
       `TransactionCallback` in `src/interfaces/transaction-callback.interface.ts`.
 - [ ] **Remove `@ReqTransaction()`** and `scopeTransaction` from `src/express.d.ts`. Update the
-      callers: `OauthController`, `AuthorizationController`, the test probe.
+      callers: `OauthController`, `AuthorizationCompletionService` (took over from
+      `AuthorizationController` in OAuth phase 03), the test probe.
 - [ ] **E2E harness** (`test/basic-e2e-setup.ts`):
   - [ ] `managedTransaction(app, callback)`: fork the EntityManager, open the test transaction
         through `createManaged`, keep the forced-rollback marker error, and expose the active test

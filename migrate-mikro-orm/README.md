@@ -79,6 +79,29 @@ Phase 01 is a **go/no-go gate** for the risky part (test rollback through the re
 | Tests | 75 unit specs, 10 e2e specs. E2E: one rolled-back transaction per test, requests join it (`managedTransaction`, `testingTransactionMiddleware`, `TestingTransactionInterceptor`) |
 | Blast radius | 61 files in `src/` and `test/` import a Sequelize-related package |
 
+## Order with the OAuth hardening plan
+
+This migration runs **between two stages** of `oauth-hardening-plan/` (see its README, order table):
+
+- **Before this migration:** OAuth phases **01, 02a, 10 and 03** (security fixes, client registry,
+  hashed client secrets, rate limits, cryptography upgrade, Passport removal).
+- **After it:** OAuth 02b, 04, 05, 06, 07, 08 (refresh-token families, cookie mode, MFA, passkeys,
+  SSO). They are written directly on MikroORM.
+
+So the inventory above (taken at `a222dde`) is **out of date** when this migration starts. Phase 01
+re-takes the baseline after the OAuth phases. What changes:
+
+| Area | After OAuth 01, 02a, 10, 03 |
+| ---- | --------------------------- |
+| `oauth_clients` | + `redirect_uris text[]`, `is_public boolean`, `scopes text[]`; `secret` nullable and holding a SHA-512 hash |
+| `oauth_authorization_challenges` | + `redirect_uri`, `expires_at`, `scopes text[]` |
+| `oauth_access_tokens` | + `scopes text[]` |
+| Migrations | 6 → 8 (OAuth 01, OAuth 02a). The 02a migration hashes secrets in place; its `down` cannot restore them |
+| Repositories | `ClientRepository` and `AuthorizationChallengeRepository` already live in `src/repositories/` (OAuth 01); phase 05 ports them instead of renaming |
+| Auth structure | No Passport; the challenge creation (and its `@ReqTransaction()` use) moved from `AuthorizationController` to `AuthorizationCompletionService` (OAuth 03) |
+| Passwords and crypto | Passwords hashed with argon2id (`node:crypto`), bcrypt hashes upgraded on sign-in; `HashEncryptService` uses AES-256-GCM (OAuth 10) |
+| Packages | + `@nestjs/throttler`; − the five passport packages |
+
 ## Target packages (checked on npm on 2026-11-24)
 
 | Package | Target | Notes |
@@ -99,7 +122,7 @@ Sequelize and MikroORM **run side by side** from phase 02 until phase 09 removes
 
 | #  | Phase | Depends on | Status |
 | -- | ----- | ---------- | ------ |
-| 01 | [Baseline and go/no-go spike](./01-baseline-and-spike.md) | – | ⬜ |
+| 01 | [Baseline and go/no-go spike](./01-baseline-and-spike.md) | OAuth 01, 02a, 10, 03 | ⬜ |
 | 02 | [MikroORM setup next to Sequelize](./02-mikro-orm-setup.md) | 01 (GO) | ⬜ |
 | 03 | [Entities and schema parity](./03-entities.md) | 02 | ⬜ |
 | 04 | [Transactions, after-commit and the e2e harness](./04-transactions-and-testing.md) | 03 | ⬜ |

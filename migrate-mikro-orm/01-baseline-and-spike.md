@@ -7,8 +7,11 @@ migration. This phase is a **gate**: the outcome is GO or NO-GO.
 
 ## Tasks
 
+- [ ] **Check the OAuth stage is done:** `oauth-hardening-plan/` phases 01, 02a, 10 and 03 are
+      merged (README "Order with the OAuth hardening plan"). Do not start otherwise.
 - [ ] **Branch** `feature/migrate-mikro-orm` from `master`.
-- [ ] **Record the baseline** in `migrate-mikro-orm/baseline.md`:
+- [ ] **Record the baseline** in `migrate-mikro-orm/baseline.md`, after the OAuth stage (the README
+      inventory predates it; update the inventory table with what changed):
   - [ ] pass/fail and timings of `npm run build`, `npm run typecheck`, `npm run lint`, `npm test`,
         `npm run test:e2e`;
   - [ ] `npm run app:command -- route:list` → `migrate-mikro-orm/baseline-routes.txt`;
