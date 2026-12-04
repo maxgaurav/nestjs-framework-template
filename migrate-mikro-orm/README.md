@@ -1,7 +1,8 @@
 # Migration plan: Sequelize → MikroORM 7
 
 Status: **in progress**, continued on branch `feature/oauth-hardening` (branched from
-`feature/migrate-mikro-orm` for the OAuth stage). Phases 01 (spike: **GO**) and 02 done. Plan written 2026-11-24 against `master` @ `3b87f62`.
+`feature/migrate-mikro-orm` for the OAuth stage). Phases 01 (spike: **GO**), 02 and 03 done.
+Plan written 2026-11-24 against `master` @ `3b87f62`.
 
 Docs:
 [MikroORM](https://mikro-orm.io/docs) ·
@@ -136,7 +137,7 @@ Sequelize and MikroORM **run side by side** from phase 02 until phase 09 removes
 | --- | ---------------------------------------------------------------------------------- | ------------------------------ | ------------ |
 | 01  | [Baseline and go/no-go spike](./01-baseline-and-spike.md)                          | –                              | ✅ done (GO) |
 | 02  | [MikroORM setup next to Sequelize](./02-mikro-orm-setup.md)                        | 01 (GO), OAuth 01, 02a, 10, 03 | ✅           |
-| 03  | [Entities and schema parity](./03-entities.md)                                     | 02                             | ⬜           |
+| 03  | [Entities and schema parity](./03-entities.md)                                     | 02                             | ✅           |
 | 04  | [Transactions, after-commit and the e2e harness](./04-transactions-and-testing.md) | 03                             | ⬜           |
 | 05  | [Repositories and call sites](./05-repositories.md)                                | 04                             | ⬜           |
 | 06  | [Pagination and query helpers](./06-pagination-and-query-helpers.md)               | 05                             | ⬜           |

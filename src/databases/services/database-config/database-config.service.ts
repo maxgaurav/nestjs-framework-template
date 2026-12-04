@@ -28,8 +28,6 @@ export class DatabaseConfigService implements MikroOrmOptionsFactory<PostgreSqlD
       driver: PostgreSqlDriver,
       metadataProvider: ReflectMetadataProvider,
       entities: DefaultConnectionEntities,
-      // Until phase 03 of the MikroORM migration registers the first entities
-      discovery: { warnWhenNoEntities: DefaultConnectionEntities.length > 0 },
       host: config.host,
       port: config.port,
       user: config.user,
