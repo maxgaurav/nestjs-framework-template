@@ -45,4 +45,18 @@ export class UserRepository {
   public findOrFail(id: number, transaction?: Transaction): Promise<UserModel> {
     return this.userModel.findByPk(id, { transaction, rejectOnEmpty: true });
   }
+
+  /**
+   * Stores a new password hash (already hashed by HashEncryptService)
+   * @param user
+   * @param passwordHash
+   * @param transaction
+   */
+  public updatePassword(
+    user: UserModel,
+    passwordHash: string,
+    transaction?: Transaction,
+  ): Promise<UserModel> {
+    return user.setAttributes({ password: passwordHash }).save({ transaction });
+  }
 }

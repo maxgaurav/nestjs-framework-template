@@ -4,15 +4,24 @@ import {
   HashEncryptService,
 } from './hash-encrypt.service.js';
 import { createCipheriv, scryptSync } from 'node:crypto';
-import { compare } from 'bcrypt';
+import { hash as hashBcrypt } from 'bcrypt';
 import { ConfigService } from '@nestjs/config';
 
 describe('HashEncryptService', () => {
   let service: HashEncryptService;
 
   const configService: ConfigService = {
-    get: (value: any) => value,
-    getOrThrow: (value: any) => value,
+    getOrThrow: (key: string) =>
+      ({
+        system: { secret: 'app-secret', encryptHexKey: '9a3821cd5152199f' },
+        // Cheap argon2id parameters: these tests check behaviour, not cost
+        passwordHashing: {
+          memoryKiB: 1024,
+          passes: 1,
+          parallelism: 1,
+          maxConcurrent: 2,
+        },
+      })[key],
   } as any;
 
   beforeEach(async () => {
@@ -27,52 +36,50 @@ describe('HashEncryptService', () => {
     }).compile();
 
     service = module.get<HashEncryptService>(HashEncryptService);
+    await service.onApplicationBootstrap();
   });
 
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
 
-  it('should hash the value provided', async () => {
-    const sample = 'sample';
-    const hashedValue = await service.createHash(sample);
-    expect(typeof hashedValue).toEqual('string');
-    expect(await compare(sample, hashedValue)).toEqual(true);
+  it('hashes with argon2id into a PHC string, with a fresh salt each time', async () => {
+    const first = await service.createHash('sample');
+    const second = await service.createHash('sample');
+
+    expect(first).toMatch(/^\$argon2id\$v=19\$m=1024,t=1,p=1\$/);
+    expect(first).not.toEqual(second);
+    expect(await service.checkHash('sample', first)).toBe(true);
+    expect(await service.checkHash('other', first)).toBe(false);
   });
 
-  it('should return true when hash comparison passes', async () => {
-    const sample = 'sample';
-    const hashedValue = await service.createHash(sample);
-    expect(typeof hashedValue).toEqual('string');
-    expect(await service.checkHash(sample, hashedValue)).toEqual(true);
+  it('still checks bcrypt hashes, and asks for them to be replaced', async () => {
+    const bcrypt = await hashBcrypt('sample', 4);
+
+    expect(await service.checkHash('sample', bcrypt)).toBe(true);
+    expect(await service.checkHash('other', bcrypt)).toBe(false);
+    expect(service.needsRehash(bcrypt)).toBe(true);
   });
 
-  it('should encrypt content', async () => {
-    const configGetOrThrowSpy = vi
-      .spyOn(configService, 'getOrThrow')
-      .mockReturnValue({
-        secret: 'app-secret',
-        encryptHexKey: '9a3821cd5152199f',
-      });
-    await service.onApplicationBootstrap();
-
-    const encryptedText = await service.encrypt('sample');
-    expect(encryptedText).not.toEqual('sample');
-    expect(await service.decrypt(encryptedText)).toEqual('sample');
-    expect(configGetOrThrowSpy).toHaveBeenCalledWith('system');
+  it('asks to replace argon2id hashes weaker than the configured parameters', async () => {
+    expect(service.needsRehash(await service.createHash('sample'))).toBe(false);
+    expect(
+      service.needsRehash(
+        '$argon2id$v=19$m=512,t=1,p=1$c29tZXNhbHRzb21lc2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g',
+      ),
+    ).toBe(true);
   });
+
+  it.each(['', 'plain-text', '$argon2i$v=19$m=1024,t=1,p=1$c2FsdA$aGFzaA'])(
+    'never matches the unknown hash %j',
+    async (hash) => {
+      expect(await service.checkHash('plain-text', hash)).toBe(false);
+    },
+  );
 
   describe('AES-256-GCM', () => {
     const secret = 'app-secret';
     const legacyIv = '9a3821cd5152199f';
-
-    beforeEach(async () => {
-      vi.spyOn(configService, 'getOrThrow').mockReturnValue({
-        secret,
-        encryptHexKey: legacyIv,
-      });
-      await service.onApplicationBootstrap();
-    });
 
     afterEach(() => {
       vi.useRealTimers();

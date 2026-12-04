@@ -136,6 +136,7 @@ Pick the guard that matches the entry point (see `src/auth/guards/`):
 * **Clients register exact redirect URIs** (`oauth:generate-client --redirect-uri`, `oauth:client:update --add-redirect-uri`); the authorization page refuses any other URI and never redirects to it.
 * **Sign-in rate limits** (`@nestjs/throttler`, `src/auth/rate-limits/`): `POST /oauth/token` per IP and per `client_id`, the authorization page's email and password steps per IP and per email; `RATE_LIMIT_*` variables, 429 on excess. Storage is in memory, so in cluster mode each worker counts separately. A route guarded by `ThrottlerGuard` runs every named throttler: skip the others with `@SkipThrottle(TOKEN_ONLY | LOGIN_ONLY)`. `/oauth/token` responses carry `Cache-Control: no-store` (`NoStoreMiddleware`).
 * **Encryption** (`HashEncryptService.encrypt` / `decrypt`): AES-256-GCM with a random IV per value and an HKDF-SHA-512 key from `APP_SECRET`; pass `{ ttlMs }` for values that must expire (the authorization form token: 30 minutes). Never a fixed IV, CTR or a key derived with a fixed salt. `decryptLegacyCtr` exists only for derived projects re-encrypting old values.
+* **Passwords** are hashed with argon2id from `node:crypto` (`HashEncryptService.createHash`, PHC strings, `ARGON2_*` parameters with boot-time minimums, a per-process concurrency limit). Never bcrypt for new code: bcrypt hashes are only checked, then replaced on the next successful sign-in.
 * Use `@AuthUser()` for the authenticated user on protected handlers.
 
 ### Authorization

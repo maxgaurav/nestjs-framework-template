@@ -15,7 +15,19 @@ describe('AuthService', () => {
   let service: AuthService;
   let hashService: HashEncryptService;
 
-  const configService: ConfigService = {} as any;
+  const configService: ConfigService = {
+    getOrThrow: (key: string) =>
+      ({
+        system: { secret: 'app-secret', encryptHexKey: '9a3821cd5152199f' },
+        // Cheap argon2id parameters: these tests check behaviour, not cost
+        passwordHashing: {
+          memoryKiB: 1024,
+          passes: 1,
+          parallelism: 1,
+          maxConcurrent: 2,
+        },
+      })[key],
+  } as any;
   const accessTokenRepo: AccessTokenRepoService = {
     findForActiveState: (value: any) => value,
   } as any;
@@ -63,6 +75,7 @@ describe('AuthService', () => {
 
     service = module.get<AuthService>(AuthService);
     hashService = module.get<HashEncryptService>(HashEncryptService);
+    await hashService.onApplicationBootstrap();
   });
 
   it('should be defined', () => {

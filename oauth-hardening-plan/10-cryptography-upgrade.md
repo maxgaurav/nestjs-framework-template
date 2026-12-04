@@ -1,6 +1,6 @@
 # 10 — Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM
 
-**Status: in progress** (AES-256-GCM done; RSA, argon2id, other hashes and docs open). Runs **before** the MikroORM migration, right after phase 02a (README,
+**Status: in progress** (AES-256-GCM and argon2id done; RSA, other hashes and docs open). Runs **before** the MikroORM migration, right after phase 02a (README,
 order). It only needs phase 02a (hashed client secrets).
 
 Goal: stronger algorithms everywhere the server signs, hashes or encrypts, without logging everyone
@@ -41,23 +41,23 @@ being detected.
 
 ### argon2id for passwords
 
-- [ ] `PasswordHasherService` (or inside `HashEncryptService`, matching the repo pattern) using
+- [x] `PasswordHasherService` (or inside `HashEncryptService`, matching the repo pattern) using
       `crypto.argon2('argon2id', …)` from `node:crypto` (available in Node 26; checked 2026-12-04:
       64 MiB / t=3 / p=4 takes about 60 ms).
-- [ ] Parameters from a config loader (`src/environment/configs/`), defaults = RFC 9106 second
+- [x] Parameters from a config loader (`src/environment/configs/`), defaults = RFC 9106 second
       recommended option: memory 64 MiB, passes 3, parallelism 4, 16-byte random salt, 32-byte tag.
       Enforce minimums (OWASP: 19 MiB, t=2) at boot. Tests may use lower values through an explicit
       test-only setting in `test/e2e-env.ts`; the minimums apply everywhere else.
-- [ ] Store the standard PHC string: `$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>` (unpadded
+- [x] Store the standard PHC string: `$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>` (unpadded
       base64). Small encoder/decoder with unit tests; compare with `crypto.timingSafeEqual`.
-- [ ] `checkHash`: `$argon2id$` → argon2 verify; `$2a$` / `$2b$` / `$2y$` → bcrypt verify.
-- [ ] **Upgrade on sign-in:** when a password checks out and the hash is bcrypt, or argon2 with
+- [x] `checkHash`: `$argon2id$` → argon2 verify; `$2a$` / `$2b$` / `$2y$` → bcrypt verify.
+- [x] **Upgrade on sign-in:** when a password checks out and the hash is bcrypt, or argon2 with
       weaker parameters than the config, rehash with the current parameters and save it through
       `UserRepository` (`AuthService.validateForPassword`).
-- [ ] **Limit concurrent hashing** per process (a small semaphore, default 4), so a burst of sign-ins
+- [x] **Limit concurrent hashing** per process (a small semaphore, default 4), so a burst of sign-ins
       cannot take 64 MiB each without bound. Works with the phase 02a rate limits.
-- [ ] Seeders and `userFactory` hash with argon2id.
-- [ ] **Removing bcrypt later:** document the check (`SELECT count(*) FROM users WHERE password LIKE
+- [x] Seeders and `userFactory` hash with argon2id.
+- [x] **Removing bcrypt later:** document the check (`SELECT count(*) FROM users WHERE password LIKE
       '$2%'` = 0 in every deployment, or force a password reset for the rest), then uninstall
       `bcrypt` / `@types/bcrypt` and its `allowScripts` entry. Not part of this phase.
 
@@ -98,12 +98,12 @@ being detected.
       still works after `--rotate`; after `drop-previous` it is refused.
 - [ ] e2e: tokens with `alg: none`, `HS256` (signed with the public key) or `RS256` under the current
       key are refused.
-- [ ] e2e: a user with a bcrypt hash signs in, and the stored hash is now `$argon2id$`; a wrong
+- [x] e2e: a user with a bcrypt hash signs in, and the stored hash is now `$argon2id$`; a wrong
       password does not rehash.
 - [x] e2e: a tampered authorization form token (one flipped byte) → 422, no redirect; a token older
       than 30 minutes → 422.
-- [ ] Unit: PHC encode/decode round trip; parameter minimums enforced. (Done: GCM round trip and
-      tamper detection; HKDF key derivation is stable for one secret.)
+- [x] Unit: PHC encode/decode round trip; parameter minimums enforced (checked at boot, see
+      Outcome); GCM round trip and tamper detection; HKDF key derivation is stable for one secret.
 
 ## Check
 
@@ -149,3 +149,27 @@ improvising.
 - Deploy note: login pages open during the deploy fail once (the old token format is refused), and
   the user restarts sign-in.
 - Checks: build, typecheck, lint pass; `npm test` 313 passed; `npm run test:e2e` 95 passed.
+
+### Part 2: argon2id (2026-12-04, committed)
+
+- `HashEncryptService.createHash`: argon2id from `node:crypto` (`crypto.argon2`), 16-byte random
+  salt, 32-byte tag, stored as a standard PHC string (`src/auth/helpers/argon2-phc/`).
+- Parameters from `passwordHashingConfig` (`ARGON2_MEMORY_KIB`, `ARGON2_PASSES`,
+  `ARGON2_PARALLELISM`; defaults 64 MiB / 3 / 4, RFC 9106). Boot fails below the OWASP minimums
+  (19456 KiB, 2 passes), checked by hand:
+  `ARGON2_MEMORY_KIB=1024 npm run app:command -- migration:status` exits 1 with the reason.
+  `test/e2e-env.ts` sets `ARGON2_ALLOW_BELOW_MINIMUM=true` and 1 MiB / 1 pass, so tests hash fast.
+- `checkHash`: argon2id PHC (constant-time compare) or bcrypt (`$2a$` / `$2b$` / `$2y$`);
+  anything else never matches.
+- `needsRehash`: bcrypt, or argon2id weaker than the config. `AuthService.validateForPassword`
+  rehashes after a successful check through the new `UserRepository.updatePassword`.
+- `ConcurrencyLimit` (`PASSWORD_HASH_CONCURRENCY`, default 4) runs argon2 and bcrypt work; a
+  finishing task hands its slot to the next waiter, so the limit never overshoots.
+- `userFactory` goes through `createHash`, so tests use argon2id. No seeder creates passwords.
+- bcrypt stays installed (only `checkHash` uses it). Removing it later: check
+  `SELECT count(*) FROM users WHERE password LIKE '$2%'` is 0 in every deployment (or force a
+  password reset for the rest), then uninstall `bcrypt` / `@types/bcrypt` and its `allowScripts`
+  entry.
+- Unit specs for `HashEncryptService` and `AuthService` now bootstrap the service with cheap
+  parameters; the old bcrypt `createHash` assertions became argon2id ones (intended change).
+- Checks: build, typecheck, lint pass; `npm test` 324 passed; `npm run test:e2e` 96 passed.

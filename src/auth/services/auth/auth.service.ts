@@ -44,6 +44,14 @@ export class AuthService {
       return null;
     }
 
+    // bcrypt, or argon2id below the current parameters: replace it now that the password is known
+    if (this.hashEncryptService.needsRehash(user.password)) {
+      await this.userRepo.updatePassword(
+        user,
+        await this.hashEncryptService.createHash(password),
+      );
+    }
+
     return user;
   }
 
