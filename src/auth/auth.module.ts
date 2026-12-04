@@ -1,4 +1,14 @@
-import { Global, Module } from '@nestjs/common';
+import {
+  Global,
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { ConfigService } from '@nestjs/config';
+import { signInThrottlerOptions } from './rate-limits/sign-in-throttlers.js';
+import { NoStoreMiddleware } from './middlewares/no-store/no-store.middleware.js';
 import { AuthService } from './services/auth/auth.service.js';
 import { HashEncryptService } from './services/hash-encrypt/hash-encrypt.service.js';
 import { WebGuard } from './guards/web/web.guard.js';
@@ -26,6 +36,10 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
   imports: [
     JwtModule.registerAsync({
       useClass: JwtTokenManagerService,
+    }),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: signInThrottlerOptions,
     }),
   ],
   providers: [
@@ -56,4 +70,10 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     RefreshTokenRepoService,
   ],
 })
-export class AuthModule {}
+export class AuthModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer
+      .apply(NoStoreMiddleware)
+      .forRoutes({ path: 'oauth/token', method: RequestMethod.ALL });
+  }
+}

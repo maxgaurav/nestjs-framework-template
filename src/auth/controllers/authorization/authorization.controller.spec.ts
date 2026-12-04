@@ -1,3 +1,4 @@
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthorizationController } from './authorization.controller.js';
 import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
@@ -40,7 +41,11 @@ describe('AuthorizationController', () => {
           },
         },
       ],
-    }).compile();
+    })
+      // Rate limits are covered end to end (test/auth/rate-limit.e2e-spec.ts)
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<AuthorizationController>(AuthorizationController);
   });

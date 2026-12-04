@@ -47,7 +47,7 @@ describe('E2E transaction setup (cls-hooked)', () => {
         .send({
           grant_type: GrantTypes.ImplicitPassword,
           client_id: client.id,
-          client_secret: client.secret,
+          client_secret: client.plainSecret,
           email: user.email,
           password,
         })

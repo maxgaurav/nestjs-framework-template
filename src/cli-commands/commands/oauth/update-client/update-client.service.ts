@@ -5,6 +5,7 @@ import {
   type ClientRegistrationChanges,
   ClientRepository,
 } from '../../../../repositories/client/client.repository.js';
+import { ClientModel } from '../../../../databases/models/oauth/client.model.js';
 import { clientRegistrationProblems } from '../../../../auth/helpers/client-registration-problems/client-registration-problems.js';
 
 @Injectable()
@@ -22,16 +23,17 @@ export class UpdateClientService {
   public async updateClient(
     clientId: string,
     changes: ClientRegistrationChanges,
-  ) {
+    { rotateSecret = false }: { rotateSecret?: boolean } = {},
+  ): Promise<{ client: ClientModel; secret: string | null }> {
     const lists = [
       changes.addRedirectUris,
       changes.removeRedirectUris,
       changes.addScopes,
       changes.removeScopes,
     ];
-    if (lists.every((list) => !list?.length)) {
+    if (!rotateSecret && lists.every((list) => !list?.length)) {
       throw new Error(
-        'Nothing to change: pass --add-redirect-uri, --remove-redirect-uri, --add-scope or --remove-scope',
+        'Nothing to change: pass --add-redirect-uri, --remove-redirect-uri, --add-scope, --remove-scope or --rotate-secret',
       );
     }
     // Only added values are checked: removing a value that no longer passes must stay possible
@@ -52,10 +54,19 @@ export class UpdateClientService {
       throw new Error(`Client "${clientId}" not found`);
     }
 
+    if (rotateSecret && client.is_public) {
+      throw new Error(`Client "${clientId}" is public and has no secret`);
+    }
+
     const updated = await this.clientRepo.updateRegistration(client, changes);
+    const secret = rotateSecret
+      ? await this.clientRepo.rotateSecret(updated)
+      : null;
     this.logger.log(
       {
         clientId: updated.id,
+        // Shown this once: only its hash is stored
+        ...(secret === null ? {} : { clientSecret: secret }),
         grantType: updated.grant_type,
         isPublic: updated.is_public,
         redirectUris: updated.redirect_uris,
@@ -63,6 +74,6 @@ export class UpdateClientService {
       },
       'Client',
     );
-    return updated;
+    return { client: updated, secret };
   }
 }

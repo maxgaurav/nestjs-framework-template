@@ -3,7 +3,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { createHash, randomBytes } from 'node:crypto';
 import { basicE2eSetup, managedTransaction } from '../basic-e2e-setup.js';
-import { clientFactory } from '../factories/client.factory.js';
+import { clientFactory, type TestClient } from '../factories/client.factory.js';
 import { userFactory } from '../factories/user.factory.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
 import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
@@ -80,9 +80,9 @@ describe('Authorization code flow (e2e)', () => {
   };
 
   const exchange = (
-    client: ClientModel,
+    client: TestClient,
     code: string,
-    secret = client.secret,
+    secret = client.plainSecret,
     extraBody: Record<string, string> = {},
   ) =>
     request(app.getHttpServer())
@@ -213,7 +213,7 @@ describe('Authorization code flow (e2e)', () => {
           'code',
         )!;
 
-        await exchange(client, code, client.secret, {
+        await exchange(client, code, client.plainSecret, {
           [field]: redirectUrl,
         }).expect(HttpStatus.CREATED);
       }),
@@ -230,7 +230,7 @@ describe('Authorization code flow (e2e)', () => {
         'code',
       )!;
 
-      await exchange(client, code, client.secret, {
+      await exchange(client, code, client.plainSecret, {
         redirect_uri: otherUrl,
       }).expect(HttpStatus.UNPROCESSABLE_ENTITY);
     }));

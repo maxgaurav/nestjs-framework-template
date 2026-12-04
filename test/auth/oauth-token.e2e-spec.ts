@@ -3,10 +3,14 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { basicE2eSetup, managedTransaction } from '../basic-e2e-setup.js';
 import { userFactory } from '../factories/user.factory.js';
-import { clientFactory } from '../factories/client.factory.js';
-import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
+import { clientFactory, type TestClient } from '../factories/client.factory.js';
 import { UserModel } from '../../src/databases/models/user.model.js';
-import { ClientRepository } from '../../src/repositories/client/client.repository.js';
+import {
+  ClientRepository,
+  hashClientSecret,
+} from '../../src/repositories/client/client.repository.js';
+import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
+import { HASH_SECRETS_SQL } from '../../src/databases/migrations/20261204011503-HashOauthClientSecrets.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
 import { getModelToken } from '@nestjs/sequelize';
 import { createHmac } from 'node:crypto';
@@ -27,14 +31,14 @@ describe('OAuth token endpoints (e2e)', () => {
     await app.close();
   });
 
-  const passwordGrant = (client: ClientModel, user: UserModel) =>
+  const passwordGrant = (client: TestClient, user: UserModel) =>
     request(app.getHttpServer())
       .post('/oauth/token')
       .set('Accept', 'application/json')
       .send({
         grant_type: GrantTypes.ImplicitPassword,
         client_id: client.id,
-        client_secret: client.secret,
+        client_secret: client.plainSecret,
         email: user.email,
         password,
       });
@@ -55,6 +59,60 @@ describe('OAuth token endpoints (e2e)', () => {
             refresh_token: expect.any(String),
           }),
         );
+      }));
+
+    it('marks successful and failed token responses as not cacheable', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.ImplicitPassword);
+        const user = await userFactory(app, { password });
+
+        for (const response of [
+          await passwordGrant(client, user).expect(HttpStatus.CREATED),
+          await passwordGrant(
+            Object.assign(client, { plainSecret: 'wrong' }),
+            user,
+          ).expect(HttpStatus.UNPROCESSABLE_ENTITY),
+          await request(app.getHttpServer())
+            .post('/oauth/token')
+            .set('Accept', 'application/json')
+            .send({})
+            .expect(HttpStatus.UNPROCESSABLE_ENTITY),
+        ]) {
+          expect(response.headers['cache-control']).toEqual('no-store');
+          expect(response.headers['pragma']).toEqual('no-cache');
+        }
+      }));
+
+    it('stores only the hash of the client secret', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.ImplicitPassword);
+        const stored = await ClientModel.findByPk(client.id, {
+          rejectOnEmpty: true,
+        });
+
+        expect(stored.secret).not.toEqual(client.plainSecret);
+        expect(stored.secret).toEqual(hashClientSecret(client.plainSecret!));
+      }));
+
+    // A client from before the HashOauthClientSecrets migration had its plain secret stored;
+    // the migration hashes it in place and the client keeps its secret
+    it('authenticates a client whose plain secret was hashed by the migration', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.ImplicitPassword);
+        const user = await userFactory(app, { password });
+        await ClientModel.update(
+          { secret: client.plainSecret },
+          { where: { id: client.id } },
+        );
+        await passwordGrant(client, user).expect(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+
+        // Twice: running the migration again (after a rollback) must not hash the hash
+        await ClientModel.sequelize!.query(HASH_SECRETS_SQL);
+        await ClientModel.sequelize!.query(HASH_SECRETS_SQL);
+
+        await passwordGrant(client, user).expect(HttpStatus.CREATED);
       }));
 
     it('rejects a revoked client', () =>
@@ -160,7 +218,7 @@ describe('OAuth token endpoints (e2e)', () => {
   describe('POST /oauth/token (refresh_token grant)', () => {
     const DAY = 24 * 60 * 60 * 1000;
 
-    const refreshGrant = (client: ClientModel, refreshToken: string) =>
+    const refreshGrant = (client: TestClient, refreshToken: string) =>
       request(app.getHttpServer())
         .post('/oauth/token')
         .set('Accept', 'application/json')
@@ -168,7 +226,7 @@ describe('OAuth token endpoints (e2e)', () => {
           grant_type: GrantTypes.RefreshToken,
           refresh_token: refreshToken,
           client_id: client.id,
-          client_secret: client.secret,
+          client_secret: client.plainSecret,
         });
 
     const issueTokens = async () => {
@@ -286,7 +344,7 @@ describe('OAuth token endpoints (e2e)', () => {
           .send({
             grant_type: GrantTypes.RefreshToken,
             client_id: client.id,
-            client_secret: client.secret,
+            client_secret: client.plainSecret,
           })
           .expect(HttpStatus.UNPROCESSABLE_ENTITY);
         expect(response.body.errors.refresh_token).toBeDefined();

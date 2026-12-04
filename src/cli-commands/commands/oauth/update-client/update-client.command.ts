@@ -6,6 +6,7 @@ interface UpdateClientOptions {
   removeRedirectUri?: string[];
   addScope?: string[];
   removeScope?: string[];
+  rotateSecret?: boolean;
 }
 
 const collect = (value: string, previous: string[] = []): string[] => [
@@ -16,7 +17,8 @@ const collect = (value: string, previous: string[] = []): string[] => [
 @Command({
   name: 'oauth:client:update',
   arguments: '<clientId>',
-  description: "Add or remove a client's redirect URIs and scopes",
+  description:
+    "Add or remove a client's redirect URIs and scopes, or rotate its secret",
   argsDescription: { clientId: 'Id of the client' },
 })
 export class UpdateClientCommand extends CommandRunner {
@@ -31,12 +33,16 @@ export class UpdateClientCommand extends CommandRunner {
     if (!clientId) {
       throw new Error('A client id is required');
     }
-    await this.service.updateClient(clientId, {
-      addRedirectUris: options.addRedirectUri ?? [],
-      removeRedirectUris: options.removeRedirectUri ?? [],
-      addScopes: options.addScope ?? [],
-      removeScopes: options.removeScope ?? [],
-    });
+    await this.service.updateClient(
+      clientId,
+      {
+        addRedirectUris: options.addRedirectUri ?? [],
+        removeRedirectUris: options.removeRedirectUri ?? [],
+        addScopes: options.addScope ?? [],
+        removeScopes: options.removeScope ?? [],
+      },
+      { rotateSecret: options.rotateSecret ?? false },
+    );
   }
 
   @Option({
@@ -69,5 +75,14 @@ export class UpdateClientCommand extends CommandRunner {
   })
   parseRemoveScope(value: string, previous?: string[]): string[] {
     return collect(value, previous);
+  }
+
+  @Option({
+    flags: '--rotate-secret',
+    description:
+      'Issue a new secret (printed once); the old one stops working at once',
+  })
+  parseRotateSecret(): boolean {
+    return true;
   }
 }

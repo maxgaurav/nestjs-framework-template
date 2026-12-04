@@ -84,3 +84,22 @@ export interface StorageConfig {
 export interface CorsConfig {
   origins: string[];
 }
+
+export interface RateLimit {
+  /** Requests allowed per window */
+  limit: number;
+  /** Window length in seconds */
+  ttlSeconds: number;
+}
+
+/** Sign-in rate limits (per process: in-memory storage) */
+export interface RateLimitConfig {
+  /** `POST /oauth/token`, per IP address */
+  tokenPerIp: RateLimit;
+  /** `POST /oauth/token`, per `client_id` */
+  tokenPerClient: RateLimit;
+  /** Authorization page email and password steps, per IP address */
+  loginPerIp: RateLimit;
+  /** Authorization page email and password steps, per submitted email */
+  loginPerEmail: RateLimit;
+}

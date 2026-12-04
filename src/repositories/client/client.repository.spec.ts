@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
-import { ClientRepository } from './client.repository.js';
+import { ClientRepository, hashClientSecret } from './client.repository.js';
 import { RandomByteGeneratorService } from '../../common/services/random-byte-generator/random-byte-generator.service.js';
 import { ClientModel } from '../../databases/models/oauth/client.model.js';
 import { getModelToken } from '@nestjs/sequelize';
@@ -82,12 +82,13 @@ describe('ClientRepository', () => {
         {},
         transaction,
       ),
-    ).toEqual(client);
+    ).toEqual({ client, secret: Buffer.from(sample).toString('hex') });
     expect(buildSpy).toHaveBeenCalled();
+    // Only the hash is stored; the plain secret is returned once
     expect(setAttributeSpy).toHaveBeenCalledWith({
       name: 'test',
       grant_type: GrantTypes.ImplicitPassword,
-      secret: Buffer.from(sample).toString('hex'),
+      secret: hashClientSecret(Buffer.from(sample).toString('hex')),
       redirect_uris: [],
       is_public: false,
       scopes: [],
@@ -116,8 +117,11 @@ describe('ClientRepository', () => {
     expect(saveSpy).toHaveBeenCalledWith({ transaction });
   });
 
-  it('should return client when searching with both client and secret and found', async () => {
-    const client: ClientModel = { id: 'client', secret: 'secret' } as any;
+  it('matches the secret against the stored hash, outside SQL', async () => {
+    const client: ClientModel = {
+      id: 'client',
+      secret: hashClientSecret('secret'),
+    } as any;
     const findSpy = vi
       .spyOn(model, 'findOne')
       .mockReturnValue(Promise.resolve(client));
@@ -126,27 +130,24 @@ describe('ClientRepository', () => {
     expect(
       await service.findForIdAndSecret(client.id, 'secret', transaction),
     ).toEqual(client);
-
+    expect(
+      await service.findForIdAndSecret(client.id, 'wrong', transaction),
+    ).toBeNull();
     expect(findSpy).toHaveBeenCalledWith({
-      where: { id: client.id, secret: client.secret, is_revoked: false },
+      where: { id: client.id, is_revoked: false },
       transaction,
     });
   });
 
-  it('should return null when client is not found for id and secret', async () => {
-    const client: ClientModel = { id: 'client', secret: 'secret' } as any;
-    const findSpy = vi
-      .spyOn(model, 'findOne')
-      .mockReturnValue(Promise.resolve(null));
-    const transaction = undefined;
+  it('never matches a public client (no secret)', async () => {
+    vi.spyOn(model, 'findOne').mockReturnValue(
+      Promise.resolve({ id: 'client', secret: null } as any),
+    );
+    expect(await service.findForIdAndSecret('client', '')).toBeNull();
+  });
 
-    expect(
-      await service.findForIdAndSecret(client.id, 'secret', transaction),
-    ).toEqual(null);
-
-    expect(findSpy).toHaveBeenCalledWith({
-      where: { id: client.id, secret: client.secret, is_revoked: false },
-      transaction,
-    });
+  it('returns null when no active client has the id', async () => {
+    vi.spyOn(model, 'findOne').mockReturnValue(Promise.resolve(null));
+    expect(await service.findForIdAndSecret('client', 'secret')).toBeNull();
   });
 });

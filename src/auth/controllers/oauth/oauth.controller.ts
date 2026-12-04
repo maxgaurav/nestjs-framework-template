@@ -1,3 +1,5 @@
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
+import { TOKEN_ONLY } from '../../rate-limits/sign-in-throttlers.js';
 import { Controller, Post, UseGuards, UseInterceptors } from '@nestjs/common';
 import { LoginAccessTokenGuard } from '../../guards/login-access-token/login-access-token.guard.js';
 import { AccessTokenRepoService } from '../../services/oauth/access-token-repo/access-token-repo.service.js';
@@ -72,7 +74,8 @@ export class OauthController {
     },
   })
   @UseInterceptors(TransactionInterceptor)
-  @UseGuards(LoginAccessTokenGuard)
+  @SkipThrottle(TOKEN_ONLY)
+  @UseGuards(ThrottlerGuard, LoginAccessTokenGuard)
   @Post('token')
   @LoggingDecorator({
     messageBefore:
