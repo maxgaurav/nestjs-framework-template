@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { UserRepository } from '../../../repositories/user/user.repository.js';
-import { UserModel } from '../../../databases/models/user.model.js';
+import { UserEntity } from '../../../databases/entities/user.entity.js';
 import { HashEncryptService } from '../hash-encrypt/hash-encrypt.service.js';
 import { Session } from 'express-session';
 import { JwtService } from '@nestjs/jwt';
-import { AccessTokenRepoService } from '../oauth/access-token-repo/access-token-repo.service.js';
-import { RefreshTokenRepoService } from '../oauth/refresh-token-repo/refresh-token-repo.service.js';
-import { RefreshTokenModel } from '../../../databases/models/oauth/refresh-token.model.js';
+import { AccessTokenRepository } from '../../../repositories/access-token/access-token.repository.js';
+import { RefreshTokenRepository } from '../../../repositories/refresh-token/refresh-token.repository.js';
+import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
 
 @Injectable()
@@ -14,9 +14,10 @@ export class AuthService {
   constructor(
     private userRepo: UserRepository,
     private hashEncryptService: HashEncryptService,
-    private accessTokenRepo: AccessTokenRepoService,
+    private accessTokenRepo: AccessTokenRepository,
     private jwtService: JwtService,
-    private refreshTokenRepo: RefreshTokenRepoService,
+    private refreshTokenRepo: RefreshTokenRepository,
+    private transactions: TransactionProviderService,
   ) {}
 
   /**
@@ -30,7 +31,7 @@ export class AuthService {
   public async validateForPassword(
     email: string,
     password: string,
-  ): Promise<UserModel | null> {
+  ): Promise<UserEntity | null> {
     const user = await this.userRepo.findByEmail(email);
     if (!user) {
       return null;
@@ -44,11 +45,12 @@ export class AuthService {
       return null;
     }
 
-    // bcrypt, or argon2id below the current parameters: replace it now that the password is known
+    // bcrypt, or argon2id below the current parameters: replace it now that the password is known.
+    // Sign-in guards run before the request's transaction, so this write has its own scope.
     if (this.hashEncryptService.needsRehash(user.password)) {
-      await this.userRepo.updatePassword(
-        user,
-        await this.hashEncryptService.createHash(password),
+      const passwordHash = await this.hashEncryptService.createHash(password);
+      await this.transactions.createManaged(() =>
+        Promise.resolve(this.userRepo.updatePassword(user, passwordHash)),
       );
     }
 
@@ -59,7 +61,7 @@ export class AuthService {
    * Returns current logged in user detail by user id
    * @param userId
    */
-  public getLoggedInUser(userId: number): Promise<UserModel> {
+  public getLoggedInUser(userId: number): Promise<UserEntity> {
     return this.userRepo.findOrFail(userId);
   }
 
@@ -72,7 +74,7 @@ export class AuthService {
     session: Session & {
       auth?: { isAuth: boolean; userId: number | null };
     },
-    user: UserModel,
+    user: UserEntity,
   ): Promise<boolean> {
     session.auth = {
       isAuth: true,
@@ -100,32 +102,33 @@ export class AuthService {
    * Finds user by token
    * @param bearerToken
    */
-  public async findUserByToken(bearerToken: string): Promise<UserModel | null> {
+  public async findUserByToken(
+    bearerToken: string,
+  ): Promise<UserEntity | null> {
     const decodedId: string =
       await this.jwtService.verifyAsync<never>(bearerToken);
 
     const accessToken =
       await this.accessTokenRepo.findForActiveState(decodedId);
-    if (accessToken === null) {
-      return null;
-    }
-
-    if (accessToken.user_id === null) {
-      return null;
-    }
-
-    return this.getLoggedInUser(accessToken.user_id);
+    // A client-only token (no user) does not authenticate a user
+    return accessToken?.user?.$ ?? null;
   }
 
   /**
    * Find refresh token from encrypted token
    * @param token
    */
-  public async findRefreshToken(
-    token: string,
-  ): Promise<RefreshTokenModel | null> {
+  public async findRefreshToken(token: string) {
     const decodedId: string = await this.jwtService.verifyAsync<never>(token);
 
-    return this.refreshTokenRepo.find(decodedId);
+    return this.refreshTokenRepo.findWithAccessToken(decodedId);
+  }
+
+  /**
+   * The signed bearer token (RS512 JWT) for an access or refresh token id
+   * @param token
+   */
+  public createBearerToken(token: { id: string }): Promise<string> {
+    return this.jwtService.signAsync(Buffer.from(token.id));
   }
 }

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Opt } from '@mikro-orm/core';
 import { Entity, PrimaryKey, Property } from '@mikro-orm/decorators/legacy';
 import { TimestampedEntity } from '../timestamped.entity.js';
@@ -5,8 +6,9 @@ import { GrantTypes } from '../../../auth/grant-types/grant-type-implementation.
 
 @Entity({ tableName: 'oauth_clients' })
 export class ClientEntity extends TimestampedEntity {
+  // Generated here, so the id is known before the scope flushes; the column keeps its DB default
   @PrimaryKey({ type: 'uuid', defaultRaw: 'uuid_generate_v4()' })
-  id!: Opt<string>;
+  id: Opt<string> = randomUUID();
 
   @Property({ type: 'string' })
   name!: string;

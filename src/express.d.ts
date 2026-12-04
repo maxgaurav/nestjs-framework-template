@@ -1,4 +1,4 @@
-import type { UserModel } from './databases/models/user.model.js';
+import type { UserEntity } from './databases/entities/user.entity.js';
 import type { PasswordDto } from './auth/dtos/password.dto.js';
 import type { GrantTypeResult } from './auth/grant-types/grant-type-implementation.js';
 import type { AuthorizationDto } from './auth/dtos/authorization.dto.js';
@@ -6,12 +6,12 @@ import type { AuthorizationDto } from './auth/dtos/authorization.dto.js';
 declare global {
   namespace Express {
     interface Request {
-      user?: UserModel | null;
+      user?: UserEntity | null;
       /** Set by LoginAccessTokenGuard on `POST /oauth/token` (`@TokenGrant()`) */
       tokenGrant?: GrantTypeResult;
       /** Set by AuthorizationGuard on the password step (`@AuthorizationSignIn()`) */
       authorizationSignIn?: {
-        user: UserModel;
+        user: UserEntity;
         authorization: AuthorizationDto;
       };
     }

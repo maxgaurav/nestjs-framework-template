@@ -1,190 +1,102 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/sequelize';
-import { AuthorizationChallengeModel } from '../../databases/models/oauth/authorization-challenge.model.js';
-import { UserModel } from '../../databases/models/user.model.js';
-import { ClientModel } from '../../databases/models/oauth/client.model.js';
-import { Transaction } from 'sequelize';
+import { EntityManager } from '@mikro-orm/postgresql';
+import { BaseRepository } from '../base/base.repository.js';
+import { AuthorizationChallengeEntity } from '../../databases/entities/oauth/authorization-challenge.entity.js';
+import { UserEntity } from '../../databases/entities/user.entity.js';
+import type { Loaded } from '@mikro-orm/core';
 import { LoggingDecorator } from '../../common/decorators/logging.decorator.js';
 import { TransactionProviderService } from '../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
-import { createHash } from 'node:crypto';
-import { Buffer } from 'buffer';
 
 /** How long an authorization code can be redeemed; RFC 6749 §4.1.2 recommends 10 minutes at most */
 export const AUTHORIZATION_CODE_LIFETIME_MS = 10 * 60 * 1000;
 
+/** A redeemed code with the user and client it was issued for */
+export type ConsumedCode = Loaded<
+  AuthorizationChallengeEntity,
+  'user' | 'client'
+>;
+
 @Injectable()
-export class AuthorizationChallengeRepository {
+export class AuthorizationChallengeRepository extends BaseRepository<AuthorizationChallengeEntity> {
   constructor(
-    @InjectModel(AuthorizationChallengeModel)
-    public authorizationChallengeModel: typeof AuthorizationChallengeModel,
+    em: EntityManager,
     protected transactionProvider: TransactionProviderService,
-  ) {}
+  ) {
+    super(em, AuthorizationChallengeEntity);
+  }
 
   /**
-   * Creates authorization challenge record
-   * @param user
-   * @param client
-   * @param data
-   * @param transaction
+   * A code for the PKCE grant, bound to the challenge and redirect URI
    */
   @LoggingDecorator({
     messageBefore: 'Creating authorization challenge record',
   })
   public createWithPkceCodeChallenge(
-    user: UserModel | number,
-    client: ClientModel | string,
+    user: UserEntity,
+    clientId: string,
     data: Pick<
-      AuthorizationChallengeModel,
+      AuthorizationChallengeEntity,
       'challenge' | 'algorithm' | 'redirect_uri'
     >,
-    transaction?: Transaction,
-  ): Promise<AuthorizationChallengeModel> {
-    return this.authorizationChallengeModel
-      .build()
-      .setAttributes({
-        user_id: typeof user === 'number' ? user : user.id,
-        client_id: typeof client === 'string' ? client : client.id,
-        expires_at: this.expiresAt(),
-        ...data,
-      })
-      .save({ transaction });
+  ): AuthorizationChallengeEntity {
+    return this.create({
+      user,
+      client: clientId,
+      expires_at: this.expiresAt(),
+      ...data,
+    });
   }
 
   /**
-   * Verify the challenge for code with verifier
-   * @param code
-   * @param codeVerifier
+   * A code for the authorization-code grant, bound to the redirect URI it is sent to
    */
-  @LoggingDecorator({
-    messageBefore:
-      'Validating challenge stored against code with verifier and returning challenge record if passed',
-  })
-  public async verifyChallenge(
-    code: string,
-    codeVerifier: string,
-    clientId: string | null = null,
-  ): Promise<AuthorizationChallengeModel | false> {
-    const result = await this.consumeCode(code);
-    // A client id, when the token request names one, must be the client the code was issued to
-    if (!result || (clientId !== null && result.client_id !== clientId)) {
-      return false;
-    }
-
-    return this.compareChallengeAndVerifier(
-      result.challenge,
-      codeVerifier,
-      result.algorithm,
-    )
-      ? result
-      : false;
+  public createForAuthorizationCode(
+    user: UserEntity,
+    clientId: string,
+    redirectUri: string,
+  ): AuthorizationChallengeEntity {
+    return this.create({
+      user,
+      client: clientId,
+      challenge: '',
+      algorithm: '',
+      redirect_uri: redirectUri,
+      expires_at: this.expiresAt(),
+    });
   }
 
-  public compareChallengeAndVerifier(
-    challenge: string,
-    verifier: string,
-    algorithm: string,
-  ): boolean {
-    const challengeBuf = Buffer.from(
-      challenge.replace(/-/g, '+').replace(/_/g, '/') +
-        '=='.slice((challenge.length + 2) % 4),
-      'base64',
-    );
-
-    // 2. Hash *raw* UTF-8 verifier; do NOT decode
-    const hash = createHash(algorithm)
-      .update(verifier) // no encoding! raw UTF-8
-      .digest();
-
-    return Buffer.compare(challengeBuf, hash) === 0;
-  }
-
+  /**
+   * Redeems a code: deletes it and returns it with its user and client, or null when it is
+   * unknown, already used or expired (an expired code is burned like a used one)
+   */
   @LoggingDecorator({
     messageBefore:
       'Finding record for code and consuming the challenge record if found by deleting it',
   })
-  private async consumeCode(
-    code: string,
-  ): Promise<AuthorizationChallengeModel | null> {
-    return this.transactionProvider.createManaged<AuthorizationChallengeModel | null>(
-      async () => {
-        // Unknown or already used (consumed) codes are an invalid grant, not an error
-        const challengeRecord = await this.authorizationChallengeModel.findByPk(
-          code,
-          { include: [UserModel, ClientModel] },
-        );
-        await challengeRecord?.destroy();
-        // An expired code is burned like a used one, and answers the same
-        return challengeRecord && !this.isExpired(challengeRecord)
-          ? challengeRecord
-          : null;
-      },
-    );
+  public consumeCode(code: string): Promise<ConsumedCode | null> {
+    return this.transactionProvider.createManaged(async () => {
+      const challenge = await this.find(code, {
+        populate: ['user', 'client'],
+      });
+      if (!challenge) {
+        return null;
+      }
+      this.remove(challenge);
+      return this.isExpired(challenge) ? null : challenge;
+    });
   }
 
   /**
    * Codes from before expiry was recorded (no expires_at) expire relative to their creation
-   * @param challenge
    */
-  public isExpired(challenge: AuthorizationChallengeModel): boolean {
+  public isExpired(challenge: AuthorizationChallengeEntity): boolean {
     const expiresAt =
       challenge.expires_at ??
-      new Date(
-        new Date(challenge.created_at).getTime() +
-          AUTHORIZATION_CODE_LIFETIME_MS,
-      );
-    return Date.now() > new Date(expiresAt).getTime();
+      new Date(challenge.created_at.getTime() + AUTHORIZATION_CODE_LIFETIME_MS);
+    return Date.now() > expiresAt.getTime();
   }
 
   protected expiresAt(): Date {
     return new Date(Date.now() + AUTHORIZATION_CODE_LIFETIME_MS);
-  }
-
-  /**
-   * Creates authorization challenge for authorization grant type
-   * @param user
-   * @param client
-   * @param redirectUri the registered redirect URI the code is sent to
-   * @param transaction
-   */
-  public createForAuthorizationCode(
-    user: UserModel | number,
-    client: ClientModel | string,
-    redirectUri: string,
-    transaction?: Transaction,
-  ): Promise<AuthorizationChallengeModel> {
-    return this.authorizationChallengeModel
-      .build()
-      .setAttributes({
-        user_id: typeof user === 'number' ? user : user.id,
-        client_id: typeof client === 'string' ? client : client.id,
-        challenge: '',
-        algorithm: '',
-        redirect_uri: redirectUri,
-        expires_at: this.expiresAt(),
-      })
-      .save({ transaction });
-  }
-
-  /**
-   * Verifies code with client id provided
-   * @param code
-   * @param clientId
-   */
-  @LoggingDecorator({
-    messageBefore:
-      "Verifying the code's client id with client id provided in as input",
-  })
-  public async verifyWithClientId(
-    code: string,
-    clientId: string,
-    redirectUri: string | null = null,
-  ): Promise<AuthorizationChallengeModel | false> {
-    const result = await this.consumeCode(code);
-    // A redirect URI, when the token request names one, must be the one the code was issued for
-    return result &&
-      result.client_id === clientId &&
-      (redirectUri === null || result.redirect_uri === redirectUri)
-      ? result
-      : false;
   }
 }

@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { InjectConnection } from '@nestjs/sequelize';
 import type { TransactionOptions } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
-import { Sequelize, Transaction } from 'sequelize';
-import { ConnectionNames } from '../../../databases/connection-names.js';
-import { sequelizeNamespace } from '../../../helpers/sequelize-namespace/sequelize-namespace.js';
 import {
   currentManagedScope,
   ManagedScope,
@@ -16,12 +12,7 @@ import {
  */
 @Injectable()
 export class TransactionProviderService {
-  constructor(
-    private readonly em: EntityManager,
-    // Legacy: Sequelize still serves the repositories until phase 05 of the MikroORM migration
-    @InjectConnection(ConnectionNames.DefaultConnection)
-    private readonly sequelize: Sequelize,
-  ) {}
+  constructor(private readonly em: EntityManager) {}
 
   /**
    * Runs `callback` in a transaction on the context EntityManager, or a savepoint when one is
@@ -42,10 +33,7 @@ export class TransactionProviderService {
 
     const scope: ManagedScope = { afterCommit: [] };
     const result = await this.em.transactional(
-      (em) =>
-        this.legacySequelizeTransaction(() =>
-          runInManagedScope(scope, () => callback(em)),
-        ),
+      (em) => runInManagedScope(scope, () => callback(em)),
       options,
     );
 
@@ -60,19 +48,5 @@ export class TransactionProviderService {
    */
   public currentScope(): ManagedScope | undefined {
     return currentManagedScope();
-  }
-
-  /**
-   * Legacy: a Sequelize transaction for the same scope, nested in the one cls-hooked holds (a
-   * savepoint), so Sequelize queries commit and roll back with the scope. Goes in phase 05.
-   */
-  private legacySequelizeTransaction<T>(
-    callback: () => Promise<T>,
-  ): Promise<T> {
-    const parent: unknown = sequelizeNamespace.get('transaction');
-    return this.sequelize.transaction(
-      { transaction: parent instanceof Transaction ? parent : undefined },
-      callback,
-    );
   }
 }

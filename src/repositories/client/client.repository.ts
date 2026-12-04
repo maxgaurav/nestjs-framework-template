@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/sequelize';
-import { ClientModel } from '../../databases/models/oauth/client.model.js';
-import { Transaction } from 'sequelize';
+import { EntityManager } from '@mikro-orm/postgresql';
+import { BaseRepository } from '../base/base.repository.js';
+import { ClientEntity } from '../../databases/entities/oauth/client.entity.js';
 import { RandomByteGeneratorService } from '../../common/services/random-byte-generator/random-byte-generator.service.js';
 import { GrantTypes } from '../../auth/grant-types/grant-type-implementation.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -24,7 +24,7 @@ export interface ClientRegistrationChanges {
 
 /** A new client and its plain secret, which is never stored and only shown once */
 export interface CreatedClient {
-  client: ClientModel;
+  client: ClientEntity;
   /** `null` for a public client */
   secret: string | null;
 }
@@ -37,7 +37,7 @@ export const hashClientSecret = (secret: string): string =>
   createHash('sha512').update(secret).digest('hex');
 
 /** Constant-time comparison of a presented secret with a stored hash */
-const secretMatches = (secret: string, storedHash: string): boolean => {
+export const secretMatches = (secret: string, storedHash: string): boolean => {
   const presented = Buffer.from(hashClientSecret(secret), 'hex');
   const stored = Buffer.from(storedHash, 'hex');
   return (
@@ -58,35 +58,12 @@ const applyListChanges = (
 };
 
 @Injectable()
-export class ClientRepository {
+export class ClientRepository extends BaseRepository<ClientEntity> {
   constructor(
-    @InjectModel(ClientModel) public clientModel: typeof ClientModel,
+    em: EntityManager,
     private randomByeGenerator: RandomByteGeneratorService,
-  ) {}
-
-  /**
-   * Finds client by id or fails
-   * @param id
-   * @param transaction
-   */
-  public findOrFail(
-    id: string,
-    transaction?: Transaction,
-  ): Promise<ClientModel> {
-    return this.clientModel.findByPk(id, { transaction, rejectOnEmpty: true });
-  }
-
-  /**
-   * Finds client by id or returns null
-   * @param id
-   * @param transaction
-   */
-  public async find(
-    id: string,
-    transaction?: Transaction,
-  ): Promise<ClientModel | null> {
-    const result = await this.clientModel.findByPk(id, { transaction });
-    return result || null;
+  ) {
+    super(em, ClientEntity);
   }
 
   /**
@@ -94,33 +71,25 @@ export class ClientRepository {
    * Revoked clients must not authenticate, so they are excluded at the query level. The secret is
    * compared with the stored hash in constant time, never in SQL. Public clients have no secret
    * and never match.
-   * @param id
-   * @param secret
-   * @param transaction
    */
   public async findForIdAndSecret(
     id: string,
     secret: string,
-    transaction?: Transaction,
-  ): Promise<ClientModel | null> {
-    const client = await this.clientModel.findOne({
-      where: { id, is_revoked: false },
-      transaction,
-    });
+  ): Promise<ClientEntity | null> {
+    const client = await this.findOneBy({ id, is_revoked: false });
     return client?.secret && secretMatches(secret, client.secret)
       ? client
       : null;
   }
 
   /**
-   * Generates new oauth client. A public client gets no secret; otherwise only the secret's hash
-   * is stored, and the plain secret is returned this once.
+   * A new oauth client. A public client gets no secret; otherwise only the secret's hash is
+   * stored, and the plain secret is returned this once.
    * @param name
    * @param grantType
    * @param options redirect URIs it may receive codes on; whether it is public; scopes
-   * @param transaction
    */
-  public async create(
+  public createClient(
     name: string,
     grantType: GrantTypes,
     {
@@ -128,40 +97,29 @@ export class ClientRepository {
       isPublic = false,
       scopes = [],
     }: ClientRegistration = {},
-    transaction?: Transaction,
-  ): Promise<CreatedClient> {
+  ): CreatedClient {
     const secret = isPublic ? null : this.generateSecret();
-    const client = await this.clientModel
-      .build()
-      .setAttributes({
-        name,
-        secret: secret === null ? null : hashClientSecret(secret),
-        grant_type: grantType,
-        redirect_uris: applyListChanges([], redirectUris),
-        is_public: isPublic,
-        scopes: applyListChanges([], scopes),
-      })
-      .save({ transaction });
+    const client = this.create({
+      name,
+      secret: secret === null ? null : hashClientSecret(secret),
+      grant_type: grantType,
+      redirect_uris: applyListChanges([], redirectUris),
+      is_public: isPublic,
+      scopes: applyListChanges([], scopes),
+    });
     return { client, secret };
   }
 
   /**
-   * Replaces a confidential client's secret; the old one stops working at once.
+   * Replaces a confidential client's secret; the old one stops working once the scope commits.
    * Returns the new plain secret, which is not stored.
-   * @param client
-   * @param transaction
    */
-  public async rotateSecret(
-    client: ClientModel,
-    transaction?: Transaction,
-  ): Promise<string> {
+  public rotateSecret(client: ClientEntity): string {
     if (client.is_public) {
       throw new Error('A public client has no secret');
     }
     const secret = this.generateSecret();
-    await client
-      .setAttributes({ secret: hashClientSecret(secret) })
-      .save({ transaction });
+    client.secret = hashClientSecret(secret);
     return secret;
   }
 
@@ -171,41 +129,26 @@ export class ClientRepository {
 
   /**
    * Adds and removes registered redirect URIs and scopes (exact strings; duplicates ignored)
-   * @param client
-   * @param changes
-   * @param transaction
    */
   public updateRegistration(
-    client: ClientModel,
+    client: ClientEntity,
     changes: ClientRegistrationChanges,
-    transaction?: Transaction,
-  ): Promise<ClientModel> {
-    return client
-      .setAttributes({
-        redirect_uris: applyListChanges(
-          client.redirect_uris,
-          changes.addRedirectUris,
-          changes.removeRedirectUris,
-        ),
-        scopes: applyListChanges(
-          client.scopes,
-          changes.addScopes,
-          changes.removeScopes,
-        ),
-      })
-      .save({ transaction });
+  ): ClientEntity {
+    client.redirect_uris = applyListChanges(
+      client.redirect_uris,
+      changes.addRedirectUris,
+      changes.removeRedirectUris,
+    );
+    client.scopes = applyListChanges(
+      client.scopes,
+      changes.addScopes,
+      changes.removeScopes,
+    );
+    return client;
   }
 
-  /**
-   * Revokes the client
-   *
-   * @param client
-   * @param transaction
-   */
-  public revoke(
-    client: ClientModel,
-    transaction?: Transaction,
-  ): Promise<ClientModel> {
-    return client.setAttributes({ is_revoked: true }).save({ transaction });
+  public revoke(client: ClientEntity): ClientEntity {
+    client.is_revoked = true;
+    return client;
   }
 }

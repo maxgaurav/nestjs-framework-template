@@ -4,12 +4,13 @@ import { vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { OauthController } from './oauth.controller.js';
 import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
-import { AccessTokenRepoService } from '../../services/oauth/access-token-repo/access-token-repo.service.js';
-import { RefreshTokenRepoService } from '../../services/oauth/refresh-token-repo/refresh-token-repo.service.js';
-import { UserModel } from '../../../databases/models/user.model.js';
-import { ClientModel } from '../../../databases/models/oauth/client.model.js';
-import { AccessTokenModel } from '../../../databases/models/oauth/access-token.model.js';
-import { RefreshTokenModel } from '../../../databases/models/oauth/refresh-token.model.js';
+import { AccessTokenRepository } from '../../../repositories/access-token/access-token.repository.js';
+import { RefreshTokenRepository } from '../../../repositories/refresh-token/refresh-token.repository.js';
+import { AuthService } from '../../services/auth/auth.service.js';
+import { UserEntity } from '../../../databases/entities/user.entity.js';
+import { ClientEntity } from '../../../databases/entities/oauth/client.entity.js';
+import { AccessTokenEntity } from '../../../databases/entities/oauth/access-token.entity.js';
+import { RefreshTokenEntity } from '../../../databases/entities/oauth/refresh-token.entity.js';
 import { ConfigService } from '@nestjs/config';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
 import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
@@ -17,14 +18,15 @@ import { AuthorizationChallengeRepository } from '../../../repositories/authoriz
 describe('OauthController', () => {
   let controller: OauthController;
 
-  const accessTokenRepo: AccessTokenRepoService = {
-    create: (value: any) => value,
-    createBearerToken: (value: any) => value,
+  const accessTokenRepo: AccessTokenRepository = {
+    createFor: (value: any) => value,
   } as any;
-  const refreshTokenRepo: RefreshTokenRepoService = {
-    create: (value: any) => value,
+  const refreshTokenRepo: RefreshTokenRepository = {
+    createFor: (value: any) => value,
+    rotate: (value: any) => value,
+  } as any;
+  const authService: AuthService = {
     createBearerToken: (value: any) => value,
-    consumeToken: (value: any) => value,
   } as any;
 
   const configService: ConfigService = {
@@ -45,12 +47,16 @@ describe('OauthController', () => {
           useValue: {},
         },
         {
-          provide: RefreshTokenRepoService,
+          provide: RefreshTokenRepository,
           useValue: refreshTokenRepo,
         },
         {
-          provide: AccessTokenRepoService,
+          provide: AccessTokenRepository,
           useValue: accessTokenRepo,
+        },
+        {
+          provide: AuthService,
+          useValue: authService,
         },
         {
           provide: ConfigService,
@@ -82,27 +88,27 @@ describe('OauthController', () => {
   });
 
   it('should login user by generating tokens', async () => {
-    const user: UserModel = { id: 1 } as any;
-    const client: ClientModel = { id: 'client' } as any;
+    const user: UserEntity = { id: 1 } as any;
+    const client: ClientEntity = { id: 'client' } as any;
     const authContent = { user, client };
-    const accessToken: AccessTokenModel = { id: 'token' } as any;
-    const refreshToken: RefreshTokenModel = { id: 'token' } as any;
+    const accessToken: AccessTokenEntity = { id: 'token' } as any;
+    const refreshToken: RefreshTokenEntity = { id: 'refresh' } as any;
 
     const createAccessTokenSpy = vi
-      .spyOn(accessTokenRepo, 'create')
-      .mockReturnValue(Promise.resolve(accessToken));
-
-    const createAccessTokenBearerSpy = vi
-      .spyOn(accessTokenRepo, 'createBearerToken')
-      .mockReturnValue(Promise.resolve('accessBearer'));
+      .spyOn(accessTokenRepo, 'createFor')
+      .mockReturnValue(accessToken);
 
     const createRefreshTokenSpy = vi
-      .spyOn(refreshTokenRepo, 'create')
-      .mockReturnValue(Promise.resolve(refreshToken));
+      .spyOn(refreshTokenRepo, 'createFor')
+      .mockReturnValue(refreshToken);
 
-    const createRefreshTokenBearerSpy = vi
-      .spyOn(refreshTokenRepo, 'createBearerToken')
-      .mockReturnValue(Promise.resolve('refreshBearer'));
+    const createBearerSpy = vi
+      .spyOn(authService, 'createBearerToken')
+      .mockImplementation((token) =>
+        Promise.resolve(
+          token === accessToken ? 'accessBearer' : 'refreshBearer',
+        ),
+      );
 
     const getAccessDateSpy = vi
       .spyOn(controller, 'accessTokenExpiration')
@@ -120,8 +126,8 @@ describe('OauthController', () => {
 
     expect(createAccessTokenSpy).toHaveBeenCalledWith(client, user, null);
     expect(createRefreshTokenSpy).toHaveBeenCalledWith(accessToken, null);
-    expect(createAccessTokenBearerSpy).toHaveBeenCalledWith(accessToken);
-    expect(createRefreshTokenBearerSpy).toHaveBeenCalledWith(refreshToken);
+    expect(createBearerSpy).toHaveBeenCalledWith(accessToken);
+    expect(createBearerSpy).toHaveBeenCalledWith(refreshToken);
     expect(getAccessDateSpy).toHaveBeenCalled();
     expect(getRefreshDateSpy).toHaveBeenCalled();
   });

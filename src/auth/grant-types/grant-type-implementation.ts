@@ -1,12 +1,12 @@
-import { ClientModel } from '../../databases/models/oauth/client.model.js';
-import { UserModel } from '../../databases/models/user.model.js';
-import type { RefreshTokenModel } from '../../databases/models/oauth/refresh-token.model.js';
+import { ClientEntity } from '../../databases/entities/oauth/client.entity.js';
+import { UserEntity } from '../../databases/entities/user.entity.js';
+import type { RefreshTokenEntity } from '../../databases/entities/oauth/refresh-token.entity.js';
 
 export interface GrantTypeResult {
-  client: ClientModel;
-  user: UserModel;
+  client: ClientEntity;
+  user: UserEntity;
   /** Set by the refresh_token grant: the token to rotate instead of issuing a fresh pair */
-  refreshToken?: RefreshTokenModel;
+  refreshToken?: RefreshTokenEntity;
 }
 
 export interface GrantTypeImplementation<T = any> {

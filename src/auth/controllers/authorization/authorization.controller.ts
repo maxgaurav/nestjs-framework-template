@@ -24,7 +24,7 @@ import { AuthorizationRedirector } from '../../redirections/authorization/author
 import { AuthorizationGuard } from '../../guards/authorization/authorization.guard.js';
 import { RedirectRouteInterceptor } from '../../../common/interceptors/redirect-route/redirect-route.interceptor.js';
 import { TransactionInterceptor } from '../../../transaction-manager/interceptors/transaction/transaction.interceptor.js';
-import { UserModel } from '../../../databases/models/user.model.js';
+import { UserEntity } from '../../../databases/entities/user.entity.js';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
 import { AuthorizationCompletionService } from '../../services/authorization-completion/authorization-completion.service.js';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -36,7 +36,7 @@ import { CheckShowPasswordGuard } from '../../guards/check-show-password/check-s
 import { CanRestartLoginGuard } from '../../guards/can-restart-login/can-restart-login.guard.js';
 import { RestartLoginRedirector } from '../../redirectors/restart-login/restart-login.redirector.js';
 import { AppendFormActionHeaderInterceptor } from '../../interceptors/append-form-action-header/append-form-action-header.interceptor.js';
-import { AuthorizationChallengeModel } from '../../../databases/models/oauth/authorization-challenge.model.js';
+import { AuthorizationChallengeEntity } from '../../../databases/entities/oauth/authorization-challenge.entity.js';
 import { MapUserToSessionInterceptor } from '../../interceptors/map-user-to-session/map-user-to-session.interceptor.js';
 
 /** The sign-in form must be completed within this time (the form token expires) */
@@ -150,18 +150,19 @@ export class AuthorizationController {
     messageAfter:
       'Oauth2: Authorization successful for credentials and grant type. Redirecting back with redirect url',
   })
-  public async processLoginAttempt(
+  public processLoginAttempt(
     @AuthorizationSignIn()
     {
       user,
       authorization,
     }: {
-      user: UserModel;
+      user: UserEntity;
       authorization: AuthorizationDto;
     },
     @SessionDecorator() session: Session & Partial<SessionData>,
-  ): Promise<AuthorizationChallengeModel> {
-    const challenge = await this.authorizationCompletion.complete(
+  ): AuthorizationChallengeEntity {
+    // Written when the request's transaction commits
+    const challenge = this.authorizationCompletion.complete(
       user,
       authorization,
     );

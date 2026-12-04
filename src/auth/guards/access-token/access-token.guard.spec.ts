@@ -1,7 +1,7 @@
 import { AccessTokenGuard } from './access-token.guard.js';
 import { AuthService } from '../../services/auth/auth.service.js';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { UserModel } from '../../../databases/models/user.model.js';
+import { UserEntity } from '../../../databases/entities/user.entity.js';
 import { firstValueFrom } from 'rxjs';
 
 const AcceptApplicationJson = 'application/json';
@@ -92,7 +92,7 @@ describe('AccessTokenGuard', () => {
     const getBearerSpy = vi
       .spyOn(guard, 'getBearerToken')
       .mockReturnValue('test');
-    const user: UserModel = { id: 1 } as any;
+    const user: UserEntity = { id: 1 } as any;
 
     const findTokenSpy = vi
       .spyOn(authService, 'findUserByToken')

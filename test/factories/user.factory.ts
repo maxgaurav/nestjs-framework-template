@@ -1,29 +1,27 @@
 import { INestApplication } from '@nestjs/common';
-import { Transaction } from 'sequelize';
-import { getModelToken } from '@nestjs/sequelize';
+import { EntityManager } from '@mikro-orm/postgresql';
 import { faker } from '@faker-js/faker';
-import { UserModel } from '../../src/databases/models/user.model.js';
+import { UserEntity } from '../../src/databases/entities/user.entity.js';
+import { UserRepository } from '../../src/repositories/user/user.repository.js';
 import { HashEncryptService } from '../../src/auth/services/hash-encrypt/hash-encrypt.service.js';
 
 /**
- * Creates a user. Inside `managedTransaction` the insert joins the test transaction
- * through cls-hooked, so `transaction` is only needed outside that scope.
+ * Creates and flushes a user. Inside `managedTransaction` the insert joins the test transaction.
  *
  * A plain `password` is hashed the same way the app hashes it.
  */
 export const userFactory = async (
   app: INestApplication,
-  overwrite: Partial<Pick<UserModel, 'email' | 'password'>> = {},
-  transaction?: Transaction,
-): Promise<UserModel> => {
+  overwrite: Partial<Pick<UserEntity, 'email' | 'password'>> = {},
+): Promise<UserEntity> => {
   const password = overwrite.password
     ? await app.get(HashEncryptService).createHash(overwrite.password)
     : null;
 
-  return app
-    .get<typeof UserModel>(getModelToken(UserModel))
-    .build()
-    .setAttributes({ email: faker.internet.email().toLowerCase() })
-    .setAttributes({ ...overwrite, password })
-    .save({ transaction });
+  const user = app.get(UserRepository).create({
+    email: overwrite.email ?? faker.internet.email().toLowerCase(),
+    password,
+  });
+  await app.get(EntityManager).flush();
+  return user;
 };

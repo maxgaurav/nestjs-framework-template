@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Opt, Ref } from '@mikro-orm/core';
 import {
   Entity,
@@ -14,8 +15,9 @@ import { UserEntity } from '../user.entity.js';
  */
 @Entity({ tableName: 'oauth_authorization_challenges' })
 export class AuthorizationChallengeEntity extends TimestampedEntity {
+  // Generated here, so the id is known before the scope flushes; the column keeps its DB default
   @PrimaryKey({ type: 'uuid', defaultRaw: 'uuid_generate_v4()' })
-  id!: Opt<string>;
+  id: Opt<string> = randomUUID();
 
   @ManyToOne(() => UserEntity, {
     ref: true,

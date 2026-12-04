@@ -6,10 +6,10 @@ import { basicE2eSetup, managedTransaction } from '../basic-e2e-setup.js';
 import { clientFactory, type TestClient } from '../factories/client.factory.js';
 import { userFactory } from '../factories/user.factory.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
-import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
-import { AuthorizationChallengeModel } from '../../src/databases/models/oauth/authorization-challenge.model.js';
+import { ClientEntity } from '../../src/databases/entities/oauth/client.entity.js';
+import { AuthorizationChallengeEntity } from '../../src/databases/entities/oauth/authorization-challenge.entity.js';
 import { HashEncryptService } from '../../src/auth/services/hash-encrypt/hash-encrypt.service.js';
-import { AccessTokenModel } from '../../src/databases/models/oauth/access-token.model.js';
+import { AccessTokenEntity } from '../../src/databases/entities/oauth/access-token.entity.js';
 
 /**
  * The whole browser flow: authorize → email → password → redirect with code → token exchange.
@@ -32,7 +32,7 @@ describe('Authorization code flow (e2e)', () => {
 
   /** Runs the web login and returns the final response (the redirect back to the client) */
   const loginResponse = async (
-    client: ClientModel,
+    client: ClientEntity,
     email: string,
     extraQuery: Record<string, string> = {},
     grantType: GrantTypes = GrantTypes.AuthorizationCode,
@@ -86,7 +86,7 @@ describe('Authorization code flow (e2e)', () => {
 
   /** Runs the web login and returns the redirect back to the client */
   const loginForCode = async (
-    client: ClientModel,
+    client: ClientEntity,
     email: string,
     extraQuery: Record<string, string> = {},
     grantType: GrantTypes = GrantTypes.AuthorizationCode,
@@ -185,23 +185,26 @@ describe('Authorization code flow (e2e)', () => {
     }));
 
   it('rejects an expired code, and burns it', () =>
-    managedTransaction(app, async () => {
+    managedTransaction(app, async (em) => {
       const client = await clientFactory(app, GrantTypes.AuthorizationCode);
       const user = await userFactory(app, { password });
       const code = (await loginForCode(client, user.email)).searchParams.get(
         'code',
       )!;
-      await AuthorizationChallengeModel.update(
+      await em.nativeUpdate(
+        AuthorizationChallengeEntity,
+        { id: code },
         { expires_at: new Date(Date.now() - 1000) },
-        { where: { id: code } },
       );
+      em.clear();
 
       await exchange(client, code).expect(HttpStatus.UNPROCESSABLE_ENTITY);
-      expect(await AuthorizationChallengeModel.findByPk(code)).toBeNull();
+      em.clear();
+      expect(await em.findOne(AuthorizationChallengeEntity, code)).toBeNull();
     }));
 
   it('gives a code 10 minutes and binds it to the redirect URI', () =>
-    managedTransaction(app, async () => {
+    managedTransaction(app, async (em) => {
       const client = await clientFactory(app, GrantTypes.AuthorizationCode);
       const user = await userFactory(app, { password });
       const before = Date.now();
@@ -210,12 +213,11 @@ describe('Authorization code flow (e2e)', () => {
       )!;
       const after = Date.now();
 
-      const record = await AuthorizationChallengeModel.findByPk(code, {
-        rejectOnEmpty: true,
-      });
+      em.clear();
+      const record = await em.findOneOrFail(AuthorizationChallengeEntity, code);
       expect(record.redirect_uri).toEqual(redirectUrl);
       expect(record.scopes).toEqual([]);
-      const expiresAt = new Date(record.expires_at!).getTime();
+      const expiresAt = record.expires_at!.getTime();
       expect(expiresAt).toBeGreaterThanOrEqual(before + 10 * 60 * 1000);
       expect(expiresAt).toBeLessThanOrEqual(after + 10 * 60 * 1000);
     }));
@@ -254,7 +256,7 @@ describe('Authorization code flow (e2e)', () => {
 
   // Scopes are stored but unused (OAuth hardening decision 13): empty, and not in the response
   it('stores empty scopes and leaves the token response unchanged', () =>
-    managedTransaction(app, async () => {
+    managedTransaction(app, async (em) => {
       const client = await clientFactory(app, GrantTypes.AuthorizationCode);
       const user = await userFactory(app, { password });
       const code = (await loginForCode(client, user.email)).searchParams.get(
@@ -264,9 +266,8 @@ describe('Authorization code flow (e2e)', () => {
       const response = await exchange(client, code).expect(HttpStatus.CREATED);
 
       expect(client.scopes).toEqual([]);
-      const tokens = await AccessTokenModel.findAll({
-        where: { client_id: client.id },
-      });
+      em.clear();
+      const tokens = await em.find(AccessTokenEntity, { client: client.id });
       expect(tokens.map((token) => token.scopes)).toEqual([[]]);
       expect(response.body).not.toHaveProperty('scopes');
       expect(response.body).not.toHaveProperty('scope');
@@ -341,7 +342,7 @@ describe('Authorization code flow (e2e)', () => {
   });
 
   describe('PKCE', () => {
-    const pkceCode = async (client?: ClientModel): Promise<string> => {
+    const pkceCode = async (client?: ClientEntity): Promise<string> => {
       client ??= await clientFactory(app, GrantTypes.PKCE);
       const user = await userFactory(app, { password });
       const callback = await loginForCode(
@@ -419,7 +420,7 @@ describe('Authorization code flow (e2e)', () => {
 
   describe('redirect URI registration', () => {
     /** The first page of the flow; only a valid request gets the login form */
-    const authorize = (client: ClientModel, query: Record<string, string>) =>
+    const authorize = (client: ClientEntity, query: Record<string, string>) =>
       request(app.getHttpServer())
         .get('/oauth/authorization')
         .query({

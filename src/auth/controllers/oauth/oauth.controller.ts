@@ -3,12 +3,13 @@ import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import { TOKEN_ONLY } from '../../rate-limits/sign-in-throttlers.js';
 import { Controller, Post, UseGuards, UseInterceptors } from '@nestjs/common';
 import { LoginAccessTokenGuard } from '../../guards/login-access-token/login-access-token.guard.js';
-import { AccessTokenRepoService } from '../../services/oauth/access-token-repo/access-token-repo.service.js';
-import { RefreshTokenRepoService } from '../../services/oauth/refresh-token-repo/refresh-token-repo.service.js';
+import { AccessTokenRepository } from '../../../repositories/access-token/access-token.repository.js';
+import { RefreshTokenRepository } from '../../../repositories/refresh-token/refresh-token.repository.js';
+import { AuthService } from '../../services/auth/auth.service.js';
 import { TransactionInterceptor } from '../../../transaction-manager/interceptors/transaction/transaction.interceptor.js';
-import { AccessTokenModel } from '../../../databases/models/oauth/access-token.model.js';
+import { AccessTokenEntity } from '../../../databases/entities/oauth/access-token.entity.js';
 import type { GrantTypeResult } from '../../grant-types/grant-type-implementation.js';
-import { RefreshTokenModel } from '../../../databases/models/oauth/refresh-token.model.js';
+import { RefreshTokenEntity } from '../../../databases/entities/oauth/refresh-token.entity.js';
 import { ConfigService } from '@nestjs/config';
 import { JwtConfig } from '../../../environment/environment-types.interface.js';
 import { ApiBody, ApiHeader, ApiProperty, ApiResponse } from '@nestjs/swagger';
@@ -41,8 +42,9 @@ class BearerTokenResponse implements BearerTokenResult {
 @Controller('oauth')
 export class OauthController {
   constructor(
-    private accessTokenRepo: AccessTokenRepoService,
-    private refreshTokenRepo: RefreshTokenRepoService,
+    private accessTokenRepo: AccessTokenRepository,
+    private refreshTokenRepo: RefreshTokenRepository,
+    private authService: AuthService,
     private configService: ConfigService,
     protected readonly hashEncrypt: HashEncryptService,
     protected readonly authorizationChallengeRepo: AuthorizationChallengeRepository,
@@ -87,18 +89,17 @@ export class OauthController {
 
     const { accessToken, refreshToken } = grant.refreshToken
       ? // refresh_token grant: rotate (the used pair is revoked, a new pair issued)
-        await this.refreshTokenRepo.consumeToken(
+        await this.refreshTokenRepo.rotate(
           grant.refreshToken,
           refreshTokenExpiration,
           accessTokenExpiration,
         )
-      : await this.issue(grant, accessTokenExpiration, refreshTokenExpiration);
+      : this.issue(grant, accessTokenExpiration, refreshTokenExpiration);
 
     return {
       type: 'Bearer',
-      access_token: await this.accessTokenRepo.createBearerToken(accessToken),
-      refresh_token:
-        await this.refreshTokenRepo.createBearerToken(refreshToken),
+      access_token: await this.authService.createBearerToken(accessToken),
+      refresh_token: await this.authService.createBearerToken(refreshToken),
       expires_at: accessTokenExpiration,
     };
   }
@@ -106,20 +107,21 @@ export class OauthController {
   /**
    * Issues a fresh access + refresh token pair for the client and user
    */
-  protected async issue(
+  protected issue(
     grant: GrantTypeResult,
     accessTokenExpiration: Date | null,
     refreshTokenExpiration: Date | null,
-  ): Promise<{
-    accessToken: AccessTokenModel;
-    refreshToken: RefreshTokenModel;
-  }> {
-    const accessToken = await this.accessTokenRepo.create(
+  ): {
+    accessToken: AccessTokenEntity;
+    refreshToken: RefreshTokenEntity;
+  } {
+    // Written when the request's transaction commits
+    const accessToken = this.accessTokenRepo.createFor(
       grant.client,
       grant.user,
       accessTokenExpiration,
     );
-    const refreshToken = await this.refreshTokenRepo.create(
+    const refreshToken = this.refreshTokenRepo.createFor(
       accessToken,
       refreshTokenExpiration,
     );

@@ -1,6 +1,6 @@
 import { GrantTypeImplementation } from '../grant-type-implementation.js';
-import { ClientModel } from '../../../databases/models/oauth/client.model.js';
-import { UserModel } from '../../../databases/models/user.model.js';
+import { ClientEntity } from '../../../databases/entities/oauth/client.entity.js';
+import { UserEntity } from '../../../databases/entities/user.entity.js';
 import {
   Injectable,
   Scope,
@@ -30,23 +30,27 @@ export class AuthorizationCodeGrantType implements GrantTypeImplementation {
   })
   public async validate(
     payload: Required<AccessTokenDto>,
-  ): Promise<{ client: ClientModel; user: UserModel }> {
+  ): Promise<{ client: ClientEntity; user: UserEntity }> {
     // RFC 6749 §4.1.3: the client authenticates (active client, matching secret) before its
     // code is redeemed; an unauthenticated attempt does not consume the code
     const client = await this.clientRepo.findForIdAndSecret(
       payload.client_id as string,
       payload.client_secret as string,
     );
-    const result = client
-      ? await this.challengeRepo.verifyWithClientId(
-          payload.code as string,
-          client.id,
-          // Optional; when sent it must be the redirect URI the code was issued for
-          payload.redirect_uri ?? payload.redirect_url,
-        )
-      : false;
-    // A client revoked after the authorization step must not receive tokens
-    if (!result || result.client.is_revoked) {
+    const code = client
+      ? await this.challengeRepo.consumeCode(payload.code as string)
+      : null;
+    // Optional; when sent it must be the redirect URI the code was issued for
+    const redirectUri = payload.redirect_uri ?? payload.redirect_url;
+    // The code must have been issued to this client (which must still be active after the
+    // authorization step)
+    if (
+      !client ||
+      !code ||
+      code.client.id !== client.id ||
+      (redirectUri != null && code.redirect_uri !== redirectUri) ||
+      code.client.$.is_revoked
+    ) {
       const errors: ValidationError[] = [
         {
           property: 'credentials',
@@ -60,9 +64,6 @@ export class AuthorizationCodeGrantType implements GrantTypeImplementation {
       throw new UnprocessableEntityException(errors);
     }
 
-    return {
-      user: result.user,
-      client: result.client,
-    };
+    return { user: code.user.$, client: code.client.$ };
   }
 }

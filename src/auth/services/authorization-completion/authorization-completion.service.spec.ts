@@ -4,17 +4,17 @@ import {
   GrantTypeNotAllowedError,
 } from './authorization-completion.service.js';
 import type { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
-import type { AuthorizationChallengeModel } from '../../../databases/models/oauth/authorization-challenge.model.js';
-import type { UserModel } from '../../../databases/models/user.model.js';
+import type { AuthorizationChallengeEntity } from '../../../databases/entities/oauth/authorization-challenge.entity.js';
+import type { UserEntity } from '../../../databases/entities/user.entity.js';
 import { AuthorizationDto } from '../../dtos/authorization.dto.js';
 import { GrantTypes } from '../../grant-types/grant-type-implementation.js';
 
 describe('AuthorizationCompletionService', () => {
-  const user = { id: 1 } as UserModel;
-  const challenge = { id: 'code' } as AuthorizationChallengeModel;
+  const user = { id: 1 } as UserEntity;
+  const challenge = { id: 'code' } as AuthorizationChallengeEntity;
   const repo = {
-    createWithPkceCodeChallenge: vi.fn().mockResolvedValue(challenge),
-    createForAuthorizationCode: vi.fn().mockResolvedValue(challenge),
+    createWithPkceCodeChallenge: vi.fn().mockReturnValue(challenge),
+    createForAuthorizationCode: vi.fn().mockReturnValue(challenge),
   };
   const service = new AuthorizationCompletionService(
     repo as unknown as AuthorizationChallengeRepository,
@@ -38,7 +38,7 @@ describe('AuthorizationCompletionService', () => {
       algorithm: 'sha256',
     });
 
-    expect(await service.complete(user, authorization)).toBe(challenge);
+    expect(service.complete(user, authorization)).toBe(challenge);
     expect(repo.createWithPkceCodeChallenge).toHaveBeenCalledWith(
       user,
       'client',
@@ -54,7 +54,7 @@ describe('AuthorizationCompletionService', () => {
   it('issues an authorization code bound to the redirect URI', async () => {
     const authorization = request({ grant_type: GrantTypes.AuthorizationCode });
 
-    expect(await service.complete(user, authorization)).toBe(challenge);
+    expect(service.complete(user, authorization)).toBe(challenge);
     expect(repo.createForAuthorizationCode).toHaveBeenCalledWith(
       user,
       'client',
@@ -66,9 +66,9 @@ describe('AuthorizationCompletionService', () => {
   it.each([GrantTypes.ImplicitPassword, GrantTypes.RefreshToken])(
     'refuses the %s grant, which has no authorization page',
     async (grantType) => {
-      await expect(
+      expect(() =>
         service.complete(user, request({ grant_type: grantType })),
-      ).rejects.toBeInstanceOf(GrantTypeNotAllowedError);
+      ).toThrow(GrantTypeNotAllowedError);
       expect(repo.createWithPkceCodeChallenge).not.toHaveBeenCalled();
       expect(repo.createForAuthorizationCode).not.toHaveBeenCalled();
     },
