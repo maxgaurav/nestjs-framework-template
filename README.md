@@ -51,6 +51,9 @@ exactly (no prefix, trailing slash or query variants). Register every URI the ap
 `pkce` only). `--scope <scope>` (repeatable) records scopes, which are not enforced yet. Change a
 client's URIs and scopes later with `oauth:client:update`.
 
+The client secret is printed once, on creation (or by `oauth:client:update <id> --rotate-secret`):
+only its hash is stored.
+
 > **The `password` grant is deprecated.** It is kept only for apps migrating from older codebases
 > to this template and will be removed. Create `pkce` (or `authorization-code`) clients for new
 > apps; sign-in methods added to the authorization page (SSO, passkeys, MFA) never apply to it.
@@ -80,7 +83,7 @@ Run with `npm run app:command -- <command>`; `--help` lists them all.
 | `app:generate-secret [--show] [--force]`                                | Generate `APP_SECRET` into the env file. Replacing one logs out every session and invalidates values encrypted with it |
 | `oauth:generate-keys [--force]`                                         | Generate the RS256 key pair in `storage/`. Replacing it invalidates every issued token                                 |
 | `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public` |
-| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (all repeatable)                        |
+| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--rotate-secret`                        |
 | `database:create` / `database:drop`                                     | Create or drop the configured database                                                                                 |
 | `migration:make <name>`                                                 | Create a migration in `src/databases/migrations/`                                                                      |
 | `migration:run` / `migration:rollback [--till N]` / `migration:refresh` | Apply, roll back or re-run migrations                                                                                  |

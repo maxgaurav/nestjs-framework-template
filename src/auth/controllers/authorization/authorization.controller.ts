@@ -11,6 +11,8 @@ import {
   Header,
   UseFilters,
 } from '@nestjs/common';
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
+import { LOGIN_ONLY } from '../../rate-limits/sign-in-throttlers.js';
 import { SessionErrorValidationInterceptor } from '../../../session-manager/interceptors/session-error-validation/session-error-validation.interceptor.js';
 import { OldInputsInterceptor } from '../../../session-manager/interceptors/old-inputs/old-inputs.interceptor.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
@@ -61,6 +63,8 @@ export class AuthorizationController {
     };
   }
 
+  @SkipThrottle(LOGIN_ONLY)
+  @UseGuards(ThrottlerGuard)
   @RedirectGenerator(PasswordRedirector)
   @UseInterceptors(
     RedirectRouteInterceptor,
@@ -120,7 +124,8 @@ export class AuthorizationController {
   }
 
   @RedirectGenerator(AuthorizationRedirector)
-  @UseGuards(AuthorizationGuard)
+  @SkipThrottle(LOGIN_ONLY)
+  @UseGuards(ThrottlerGuard, AuthorizationGuard)
   @UseInterceptors(
     RedirectRouteInterceptor,
     SessionErrorValidationInterceptor,

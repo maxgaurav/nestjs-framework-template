@@ -4,7 +4,10 @@ import { vi } from 'vitest';
 import { basicE2eSetup, managedTransaction } from '../basic-e2e-setup.js';
 import { clientFactory } from '../factories/client.factory.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
-import { ClientRepository } from '../../src/repositories/client/client.repository.js';
+import {
+  ClientRepository,
+  hashClientSecret,
+} from '../../src/repositories/client/client.repository.js';
 import { GenerateClientService } from '../../src/cli-commands/commands/oauth/generate-client/generate-client.service.js';
 import { UpdateClientService } from '../../src/cli-commands/commands/oauth/update-client/update-client.service.js';
 import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
@@ -40,17 +43,17 @@ describe('OAuth client CLI (e2e)', () => {
   describe('oauth:generate-client', () => {
     it('creates a public pkce client with redirect URIs and scopes, without a secret', () =>
       managedTransaction(app, async () => {
-        const client = await reload(
-          await generate.generateClient('SPA', GrantTypes.PKCE, {
-            redirectUris: [
-              'https://app.example.com/callback',
-              'http://localhost:4200/callback',
-            ],
-            isPublic: true,
-            scopes: ['orders:read'],
-          }),
-        );
+        const created = await generate.generateClient('SPA', GrantTypes.PKCE, {
+          redirectUris: [
+            'https://app.example.com/callback',
+            'http://localhost:4200/callback',
+          ],
+          isPublic: true,
+          scopes: ['orders:read'],
+        });
+        const client = await reload(created.client);
 
+        expect(created.secret).toBeNull();
         expect(client.secret).toBeNull();
         expect(client.is_public).toBe(true);
         expect(client.redirect_uris).toEqual([
@@ -60,13 +63,20 @@ describe('OAuth client CLI (e2e)', () => {
         expect(client.scopes).toEqual(['orders:read']);
       }));
 
-    it('gives a confidential client a secret and empty lists by default', () =>
+    it('gives a confidential client a secret, stores only its hash, and empty lists by default', () =>
       managedTransaction(app, async () => {
-        const client = await reload(
-          await generate.generateClient('Server', GrantTypes.AuthorizationCode),
+        const created = await generate.generateClient(
+          'Server',
+          GrantTypes.AuthorizationCode,
         );
+        const client = await reload(created.client);
 
-        expect(client.secret).toEqual(expect.any(String));
+        expect(created.secret).toMatch(/^[0-9a-f]{80}$/);
+        expect(client.secret).toEqual(hashClientSecret(created.secret!));
+        expect(logger.log).toHaveBeenCalledWith(
+          expect.objectContaining({ clientSecret: created.secret }),
+          'Client',
+        );
         expect(client.is_public).toBe(false);
         expect(client.redirect_uris).toEqual([]);
         expect(client.scopes).toEqual([]);
@@ -137,6 +147,38 @@ describe('OAuth client CLI (e2e)', () => {
           ).rejects.toThrow('not found');
         }),
     );
+
+    it('rotates the secret: the new one authenticates, the old one stops', () =>
+      managedTransaction(app, async () => {
+        const repository = app.get(ClientRepository);
+        const client = await clientFactory(app, GrantTypes.AuthorizationCode);
+
+        const { secret } = await update.updateClient(
+          client.id,
+          {},
+          { rotateSecret: true },
+        );
+
+        expect(secret).toMatch(/^[0-9a-f]{80}$/);
+        expect(secret).not.toEqual(client.plainSecret);
+        expect(
+          await repository.findForIdAndSecret(client.id, secret!),
+        ).not.toBeNull();
+        expect(
+          await repository.findForIdAndSecret(client.id, client.plainSecret!),
+        ).toBeNull();
+      }));
+
+    it('refuses to rotate the secret of a public client', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.PKCE, {
+          isPublic: true,
+        });
+        await expect(
+          update.updateClient(client.id, {}, { rotateSecret: true }),
+        ).rejects.toThrow('public');
+        expect((await reload(client)).secret).toBeNull();
+      }));
 
     it('fails when nothing would change', () =>
       managedTransaction(app, async () => {

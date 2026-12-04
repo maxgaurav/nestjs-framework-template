@@ -29,10 +29,11 @@ export default {
         { type: DataType.BOOLEAN, allowNull: false, defaultValue: false },
         { transaction },
       );
+      // 128 wide: phase 02a stores SHA-512 hex digests, and a rollback leaves them in place
       await queryInterface.changeColumn(
         'oauth_clients',
         'secret',
-        { type: DataType.STRING(100), allowNull: true },
+        { type: DataType.STRING(128), allowNull: true },
         { transaction },
       );
 
@@ -95,10 +96,11 @@ export default {
         `UPDATE oauth_clients SET secret = '', is_revoked = true WHERE secret IS NULL`,
         { transaction },
       );
+      // 128 wide, not the original 100: after phase 02a the column holds SHA-512 hex digests
       await queryInterface.changeColumn(
         'oauth_clients',
         'secret',
-        { type: DataType.STRING(100), allowNull: false },
+        { type: DataType.STRING(128), allowNull: false },
         { transaction },
       );
       await queryInterface.removeColumn('oauth_clients', 'is_public', {

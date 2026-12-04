@@ -37,11 +37,13 @@ export class GenerateClientService {
     this.logger.debug('Generating client', 'CliCommandModule');
     this.logger.debug(`Name provided: ${name}`, 'CliCommandModule');
     this.logger.debug(`Grant Type provided: ${grantType}`, 'CliCommandModule');
-    const client = await this.clientRepo.create(name, grantType, registration);
+    const created = await this.clientRepo.create(name, grantType, registration);
+    const { client } = created;
     this.logger.log(
       {
         clientId: client.id,
-        clientSecret: client.secret,
+        // Shown this once: only its hash is stored
+        clientSecret: created.secret,
         grantType: client.grant_type,
         isPublic: client.is_public,
         redirectUris: client.redirect_uris,
@@ -55,6 +57,6 @@ export class GenerateClientService {
         'Client',
       );
     }
-    return client;
+    return created;
   }
 }

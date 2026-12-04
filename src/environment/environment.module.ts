@@ -10,6 +10,7 @@ import { jwtConfig } from './configs/jwt.js';
 import { viewConfig } from './configs/view.js';
 import { storageConfig } from './configs/storage.js';
 import { corsConfig } from './configs/cors.js';
+import { rateLimitConfig } from './configs/rate-limit.js';
 
 const envFileName = resolveEnvFilePath();
 
@@ -26,6 +27,7 @@ const envFileName = resolveEnvFilePath();
         viewConfig,
         storageConfig,
         corsConfig,
+        rateLimitConfig,
       ],
       envFilePath: envFileName,
       isGlobal: true,

@@ -1,3 +1,4 @@
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { OauthController } from './oauth.controller.js';
@@ -63,7 +64,11 @@ describe('OauthController', () => {
           useValue: {},
         },
       ],
-    }).compile();
+    })
+      // Rate limits are covered end to end (test/auth/rate-limit.e2e-spec.ts)
+      .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get<OauthController>(OauthController);
   });
