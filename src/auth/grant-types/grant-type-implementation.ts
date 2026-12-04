@@ -18,6 +18,10 @@ export interface GrantTypeImplementationInstance {
 }
 
 export enum GrantTypes {
+  /**
+   * @deprecated Kept only for apps migrating from older codebases; will be removed. It bypasses
+   * the authorization page (SSO, passkeys, MFA). New clients use `pkce` or `authorization-code`.
+   */
   ImplicitPassword = 'password',
   PKCE = 'pkce',
   AuthorizationCode = 'authorization-code',

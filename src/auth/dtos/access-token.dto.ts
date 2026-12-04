@@ -11,8 +11,9 @@ import { GrantTypes } from '../grant-types/grant-type-implementation.js';
 
 export class AccessTokenDto {
   @ApiProperty({
-    description: `Required with grant_type ${GrantTypes.ImplicitPassword}`,
+    description: `Required with grant_type ${GrantTypes.ImplicitPassword} (deprecated grant, kept for migrating apps)`,
     required: false,
+    deprecated: true,
   })
   @ValidateIf(
     (obj: AccessTokenDto) => obj.grant_type === GrantTypes.ImplicitPassword,
@@ -23,7 +24,8 @@ export class AccessTokenDto {
 
   @ApiProperty({
     required: false,
-    description: `Required with grant_type ${GrantTypes.ImplicitPassword}`,
+    description: `Required with grant_type ${GrantTypes.ImplicitPassword} (deprecated grant, kept for migrating apps)`,
+    deprecated: true,
   })
   @ValidateIf(
     (obj: AccessTokenDto) => obj.grant_type === GrantTypes.ImplicitPassword,

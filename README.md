@@ -1,8 +1,9 @@
 # NestJS Framework Template
 
-A NestJS 12 application template: versioned JSON API with OAuth 2 (password, authorization code,
-PKCE, refresh), server-rendered Twig pages for the web login flow, Sequelize on PostgreSQL, mail,
-file storage, a CLI, and an end-to-end test setup with one rolled-back transaction per test.
+A NestJS 12 application template: versioned JSON API with OAuth 2 (authorization code, PKCE,
+refresh; password grant deprecated, see below), server-rendered Twig pages for the web login
+flow, Sequelize on PostgreSQL, mail, file storage, a CLI, and an end-to-end test setup with one
+rolled-back transaction per test.
 
 ## Stack
 
@@ -41,6 +42,10 @@ Create an OAuth client for your app:
 npm run app:command -- oauth:generate-client "My SPA" pkce
 ```
 
+> **The `password` grant is deprecated.** It is kept only for apps migrating from older codebases
+> to this template and will be removed. Create `pkce` (or `authorization-code`) clients for new
+> apps; sign-in methods added to the authorization page (SSO, passkeys, MFA) never apply to it.
+
 ## Scripts
 
 | Script                                  | What it does                                                     |
@@ -65,7 +70,7 @@ Run with `npm run app:command -- <command>`; `--help` lists them all.
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `app:generate-secret [--show] [--force]`                                | Generate `APP_SECRET` into the env file. Replacing one logs out every session and invalidates values encrypted with it |
 | `oauth:generate-keys [--force]`                                         | Generate the RS256 key pair in `storage/`. Replacing it invalidates every issued token                                 |
-| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`password`, `authorization-code`, `pkce`)                                                      |
+| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated)                                           |
 | `database:create` / `database:drop`                                     | Create or drop the configured database                                                                                 |
 | `migration:make <name>`                                                 | Create a migration in `src/databases/migrations/`                                                                      |
 | `migration:run` / `migration:rollback [--till N]` / `migration:refresh` | Apply, roll back or re-run migrations                                                                                  |

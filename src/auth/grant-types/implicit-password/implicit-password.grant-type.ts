@@ -16,6 +16,10 @@ import { ClientRepoService } from '../../services/oauth/client-repo/client-repo.
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
 
+/**
+ * @deprecated The `password` grant (RFC 6749 §4.3, removed in OAuth 2.1) is kept only for apps
+ * migrating from older codebases and will be removed. Do not extend it.
+ */
 @Injectable({ scope: Scope.TRANSIENT })
 export class ImplicitPasswordGrantType implements GrantTypeImplementation {
   constructor(
