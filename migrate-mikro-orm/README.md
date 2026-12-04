@@ -143,7 +143,7 @@ Sequelize and MikroORM **run side by side** from phase 02 until phase 09 removes
 | 06  | [Pagination and query helpers](./06-pagination-and-query-helpers.md)               | 05                             | ✅           |
 | 07  | [Entity events](./07-entity-events.md)                                             | 05                             | ✅           |
 | 08  | [Database CLI next to the unchanged migrations](./08-migrations-and-cli.md)        | 03                             | ✅           |
-| 09  | [Remove Sequelize](./09-remove-sequelize.md)                                       | 05–08                          | ⬜           |
+| 09  | [Remove Sequelize](./09-remove-sequelize.md)                                       | 05–08                          | ✅           |
 | 10  | [AGENTS.md, CI and final verification](./10-docs-ci-verification.md)               | all                            | ⬜           |
 
 Phases 06, 07 and 08 are independent of each other.

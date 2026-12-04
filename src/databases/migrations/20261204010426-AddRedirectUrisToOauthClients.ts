@@ -1,5 +1,5 @@
 import { QueryInterface, Sequelize } from 'sequelize';
-import { DataType } from 'sequelize-typescript';
+import { DataTypes as DataType } from 'sequelize';
 
 /**
  * OAuth hardening phase 01:

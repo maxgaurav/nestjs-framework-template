@@ -4,12 +4,9 @@ import {
   HealthCheckService,
   MemoryHealthIndicator,
   MikroOrmHealthIndicator,
-  SequelizeHealthIndicator,
   TerminusModule,
 } from '@nestjs/terminus';
 import { ConfigService } from '@nestjs/config';
-import { ConnectionNames } from '../../../databases/connection-names.js';
-import { getConnectionToken } from '@nestjs/sequelize';
 import { ProcessMessagingService } from '../../../common/services/process-messaging/process-messaging.service.js';
 
 describe('HealthController', () => {
@@ -26,19 +23,11 @@ describe('HealthController', () => {
           useValue: {},
         },
         {
-          provide: SequelizeHealthIndicator,
-          useValue: {},
-        },
-        {
           provide: MikroOrmHealthIndicator,
           useValue: {},
         },
         {
           provide: MemoryHealthIndicator,
-          useValue: {},
-        },
-        {
-          provide: getConnectionToken(ConnectionNames.DefaultConnection),
           useValue: {},
         },
         {

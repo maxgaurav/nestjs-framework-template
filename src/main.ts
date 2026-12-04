@@ -30,11 +30,6 @@ import { SessionMapPreviousUrlInterceptor } from './session-manager/interceptors
 import { RedirectFromLoginFilter } from './session-manager/filters/redirect-to-login/redirect-to-login.filter.js';
 import { SetupIntendInterceptor } from './session-manager/interceptors/setup-intend/setup-intend.interceptor.js';
 import { registerApplicationContext } from './common/application-context.js';
-import { registerPgTypeParsers } from './helpers/pg-type-parsers/pg-type-parsers.js';
-import { registerSequelizeCls } from './helpers/sequelize-namespace/sequelize-namespace.js';
-
-registerPgTypeParsers();
-registerSequelizeCls();
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {

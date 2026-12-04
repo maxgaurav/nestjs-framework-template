@@ -136,7 +136,7 @@ describe('AuthService', () => {
     expect(findByEmailSpy).toHaveBeenCalledWith(user.email);
   });
 
-  it('should return the user model form service for the user id', async () => {
+  it('returns the user entity for the user id', async () => {
     const user: UserEntity = {
       id: 1,
       email: FakedEmail,
