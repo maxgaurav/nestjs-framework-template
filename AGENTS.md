@@ -131,6 +131,7 @@ Pick the guard that matches the entry point (see `src/auth/guards/`):
 * **Web session login** — `WebGuard` (and related web/redirect interceptors)
 * **API bearer access token** — `AccessTokenGuard`
 * **OAuth token endpoint** (`POST /oauth/token`, every grant: `password`, `authorization-code`, `pkce`, `refresh_token`) — `LoginAccessTokenGuard`. A new grant is a class implementing `GrantTypeImplementation` under `src/auth/grant-types/`, registered in `GrantTypeMappings` and the `AuthModule` providers. Refresh is the `refresh_token` grant (RFC 6749 §6); there is no separate refresh endpoint. Refresh tokens are bound to their client and rotated on use.
+* **`password` grant is deprecated.** It exists only so apps from older codebases keep working while they move to this template, and it will be removed. Do not create new `password` clients, build features on it, or extend it (new sign-in methods such as SSO, passkeys or MFA belong on the authorization page, which this grant bypasses). New apps, including first-party SPAs and native apps, use `pkce` through the authorization flow.
 * Use `@AuthUser()` for the authenticated user on protected handlers.
 
 ### Authorization
