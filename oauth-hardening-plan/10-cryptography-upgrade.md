@@ -185,3 +185,32 @@ improvising.
   only if it is an option.
 - Deploy note: signed links issued before the deploy stop working (they are short-lived).
 - Checks: signed-file and upload e2e suites pass (11 tests).
+
+### Not done yet: RSA 4096 / RS512 and the docs section
+
+Stopped at the end of the session on 2026-12-04 (time limit), before starting the RSA tasks. Notes
+for the next run:
+
+- **Where:** tokens are signed in `AccessTokenRepoService` / `RefreshTokenRepoService`
+  (`jwtService.signAsync(Buffer)`) and verified in `AuthService` (two `jwtService.verifyAsync`
+  calls). `JwtTokenManagerService` gives `@nestjs/jwt` one static key pair and `RS256`.
+- **Approach:** a small service owns both sides. Signing: `signAsync(payload, { privateKey,
+  algorithm: 'RS512', keyid })`. Verification: decode the header, pick the key by `kid`, then
+  `verifyAsync(token, { publicKey, algorithms: [that key's algorithm] })`. `@nestjs/jwt`'s
+  `verifyOptions.algorithms` is static, so the per-key algorithm has to be passed per call.
+- **`kid` rule:** a `kid` matching the current key → RS512 only; matching the previous key → RS512
+  only. **No `kid`** → the previous key with RS256 only (tokens from before this phase). The plan
+  says the current key never accepts RS256, so **deploying without `--rotate` logs everyone out**
+  (no-`kid` tokens have no previous key). The README rotation steps must say: run `--rotate` before
+  deploying.
+- **Boot check "in production":** the app has no environment flag (`SystemConfig` has `debug`
+  only). Decide between `NODE_ENV === 'production'` (read in a config loader) and `!debug` before
+  implementing. `!debug` would stop a developer's app if their `.env` has `APP_DEBUG=false` and the
+  old 2048-bit key.
+- **Tests:** `basicE2eSetup` overrides the JWT options with a throwaway 2048-bit RS256 pair. The new
+  service must take its keys from an injectable source that the e2e setup can override (current
+  4096-bit pair plus an optional previous RS256 pair), so the rotation tests run without touching
+  `storage/`. A 4096-bit key takes about 1 s to generate: generate it once per test process.
+- **CLI:** `GenerateOauthKeysService` writes into `process.cwd()/storage`; `--rotate` renames the
+  current pair to `previous-*.pem` first; `oauth:keys:drop-previous` deletes it. The existing spec
+  shows how the service is tested.
