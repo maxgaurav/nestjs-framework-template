@@ -43,19 +43,19 @@ npm run app:command -- oauth:generate-client "My SPA" pkce
 
 ## Scripts
 
-| Script                             | What it does                                               |
-| ---------------------------------- | ---------------------------------------------------------- |
-| `npm run build`                    | Compile to `dist/` with TypeScript 7 (well under a second) |
-| `npm run start:dev`                | Compile in watch mode and restart the app on change        |
-| `npm run start:prod`               | Run the compiled app (`dist/main.js`)                      |
-| `npm run typecheck`                | Type-check `src` and `test`                                |
-| `npm run lint` / `lint:fix`        | oxlint                                                     |
-| `npm run format` / `format:check`  | Prettier                                                   |
-| `npm test`                         | Unit tests                                                 |
-| `npm run test:e2e`                 | E2E tests (needs the database from `.env`)                 |
-| `npm run test:cov`                 | Unit tests with coverage                                   |
-| `npm run app:command -- <command>` | Compile, then run a CLI command                            |
-| `npm run tinker`                   | REPL with every provider (`await get(MailService)…`)       |
+| Script                                  | What it does                                                     |
+| --------------------------------------- | ---------------------------------------------------------------- |
+| `npm run build`                         | Compile to `dist/` with TypeScript 7 (well under a second)       |
+| `npm run start:dev`                     | Compile in watch mode and restart the app on change              |
+| `npm run start:prod`                    | Run the compiled app (`dist/main.js`)                            |
+| `npm run typecheck`                     | Type-check `src` and `test`                                      |
+| `npm run lint` / `lint:fix`             | oxlint                                                           |
+| `npm run format` / `format:check`       | Prettier                                                         |
+| `npm test`                              | Unit tests                                                       |
+| `npm run test:e2e`                      | E2E tests (needs the database from `.env`)                       |
+| `npm run test:cov`                      | Unit tests with coverage                                         |
+| `npm run app:command -- <command>`      | Run a CLI command from `src` (no build, `dist/` untouched)       |
+| `npm run tinker`                        | REPL with every provider, from `src` (`await get(MailService)…`) |
 
 ## CLI commands
 

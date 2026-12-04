@@ -33,7 +33,7 @@ export const databaseConfig = () => {
     replication: readWriteClusterSettings(),
     // Models are registered explicitly from DefaultConnectionModels (DatabaseConfigService);
     // sequelize-typescript's path glob loads files with require(), which cannot load ESM.
-    // Migrations next to the running code: src/ under vitest, dist/ for the built CLI
+    // Migrations next to the running code: src/ under vitest and app:command, dist/ for the built app
     migrationDirectory: join(
       import.meta.dirname,
       '..',

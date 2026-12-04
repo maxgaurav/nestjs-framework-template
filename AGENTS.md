@@ -15,7 +15,8 @@
 * `npm run start:dev` — compile in watch mode and restart `dist/main.js`; `npm run start:prod`
 * `npm run lint` — oxlint **and** `prettier --check` (formatting fails lint, as with the old ESLint + Prettier plugin); `npm run lint:fix` — oxlint autofix + Prettier write; `npm run lint:code` — oxlint only
 * `npm test` — unit (`src/**/*.spec.ts`); `npm run test:e2e` — e2e (`test/**/*.e2e-spec.ts`, needs PostgreSQL); `npm run test:all`
-* `npm run app:command -- <command>` — compile, then run a CLI command (see "Migrations & CLI"); `npm run tinker` — REPL with every provider
+* `npm run app:command -- <command>` — run a CLI command straight from `src` (see "Migrations & CLI"); `npm run tinker` — REPL with every provider, also from `src`. Neither builds nor touches `dist/`, so a running `dist/main.js` is unaffected.
+* `scripts/register-ts.mjs` is the ts-node replacement behind them: a Node module hook that compiles `.ts` in memory with oxc (legacy decorators + `design:*` metadata) and maps `./x.js` imports to `./x.ts`. Transpile only: it does not type-check.
 * Fresh checkout: copy `.env.example` to `.env`, then `app:generate-secret`, `oauth:generate-keys`, `database:create`, `migration:run`
 
 ## Layout
