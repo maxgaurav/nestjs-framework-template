@@ -8,7 +8,8 @@ rotated refresh token is detected.
 
 By the time this phase runs, the access and refresh token repositories are already
 `src/repositories/access-token/` and `src/repositories/refresh-token/` (MikroORM phase 05), the ORM
-is MikroORM (entities, Unit of Work, MikroORM migrations), and `@ReqTransaction()` no longer exists.
+is MikroORM (entities, Unit of Work), and `@ReqTransaction()` no longer exists. Migrations keep
+the umzug `QueryInterface` format (MikroORM decision 9); every new column also goes on its entity.
 Follow AGENTS.md as it stands then.
 
 ## Tasks

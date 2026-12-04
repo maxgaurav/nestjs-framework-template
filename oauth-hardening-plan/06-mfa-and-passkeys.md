@@ -22,7 +22,7 @@ creating the package's own session.
       not `APP_SECRET`), issuer name, passkey `rpId` / origin (the auth server's host). Add the key
       to `.env.example` and a CLI way to generate it (extend `app:generate-secret` or a new
       command).
-- [ ] **Storage:** MikroORM migrations, entities and repositories for TOTP secrets, recovery codes, MFA
+- [ ] **Storage:** migrations (umzug `QueryInterface` format), MikroORM entities and repositories for TOTP secrets, recovery codes, MFA
       failures, passkeys and passkey challenges. Store adapters (`MfaStore`, `PasskeyStore`)
       register with `AuthenticationStorage` and only call repositories. User ids are strings in the
       package and numbers here: convert at the adapter.

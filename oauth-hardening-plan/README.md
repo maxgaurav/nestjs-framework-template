@@ -79,7 +79,7 @@ this table:
 | 2  | 02a | [Quick fixes: hashed client secrets, no-store, rate limits](./02a-quick-fixes.md) | 01 | ⬜ |
 | 3  | 10 | [Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM](./10-cryptography-upgrade.md) | 02a | ⬜ |
 | 4  | 03 | [Structure clean-up: remove Passport, one completion path](./03-structure-cleanup.md) | 02a | ⬜ |
-| 5  | –  | **MikroORM migration** ([`migrate-mikro-orm/`](../migrate-mikro-orm/README.md), its phases 01–10) | 03 | ⬜ |
+| 5  | –  | **MikroORM migration** ([`migrate-mikro-orm/`](../migrate-mikro-orm/README.md), phase 01 done (GO), then 02–10) | 03 | ⬜ |
 | 6  | 02b | [Per-client token lifetimes, refresh-token reuse detection](./02b-refresh-and-lifetimes.md) | MikroORM | ⬜ |
 | 7  | 04 | [Standard parameter names (backward compatible)](./04-standard-wire-format.md) | 02b | ⬜ |
 | 8  | 05 | [Cookie mode for SPAs, one session per SPA](./05-cookie-mode-spa.md) | 04 | ⬜ |
@@ -92,8 +92,12 @@ Notes:
 - Phase numbers are names, not the order: phase 10 was added last, and phase 02 was split into 02a
   (before MikroORM) and 02b (after).
 - Phases 05 and 06 can run in either order or in parallel.
-- If the MikroORM migration ends NO-GO at its phase 01, continue with 02b onwards on Sequelize; the
-  phase files then need their MikroORM wording (entities, `LockMode`, `migration:check`) mapped back.
+- The MikroORM spike (its phase 01) is **GO**. Its baseline was taken before the OAuth stage, so it
+  is refreshed after OAuth 03, before MikroORM phase 02 (MikroORM plan, phase 01).
+- **Migrations keep their current format throughout** (`export default { up, down }` with
+  `QueryInterface`, umzug, `SequelizeMeta`): MikroORM decision 9 keeps them, so phases before and
+  after the migration write them the same way. After it, MikroORM's read-only `migration:check`
+  catches drift between entities and migrations.
 
 ## Decisions
 
