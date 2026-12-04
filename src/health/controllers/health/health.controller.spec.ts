@@ -3,6 +3,7 @@ import { HealthController } from './health.controller.js';
 import {
   HealthCheckService,
   MemoryHealthIndicator,
+  MikroOrmHealthIndicator,
   SequelizeHealthIndicator,
   TerminusModule,
 } from '@nestjs/terminus';
@@ -26,6 +27,10 @@ describe('HealthController', () => {
         },
         {
           provide: SequelizeHealthIndicator,
+          useValue: {},
+        },
+        {
+          provide: MikroOrmHealthIndicator,
           useValue: {},
         },
         {

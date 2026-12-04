@@ -1,4 +1,3 @@
-import { SequelizeModuleOptions } from '@nestjs/sequelize';
 import { ConnectionNames } from '../databases/connection-names.js';
 import type { SmtpTransportOptions } from '@nestjs/mail';
 import { SessionOptions } from 'express-session';
@@ -25,8 +24,26 @@ export interface ClusterConfig {
   };
 }
 
-export interface DatabaseConnectionConfig extends SequelizeModuleOptions {
+/** One PostgreSQL server: the primary or a read replica */
+export interface DatabaseServerConfig {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  dbName: string;
+}
+
+export interface DatabaseConnectionConfig extends DatabaseServerConfig {
+  pool: { min: number; max: number };
+  /** Offset dates are stored with (`DB_TIMEZONE`, default `+00:00`) */
+  timezone: string;
+  /** Log every query with its parameters (`DB_DEBUG`) */
+  debug: boolean;
+  /** Read replicas; reads outside a transaction go to them when there are any */
+  replicas: DatabaseServerConfig[];
+  /** Migrations next to the running code (`src` or `dist`) */
   migrationDirectory: string;
+  /** Where `migration:make` writes new migrations (always `src`) */
   migrationSourceDirectory: string;
 }
 
