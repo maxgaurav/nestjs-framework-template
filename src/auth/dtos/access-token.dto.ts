@@ -11,6 +11,8 @@ import { GrantTypes } from '../grant-types/grant-type-implementation.js';
 
 export class AccessTokenDto {
   @ApiProperty({
+    // `string | null` erases to Object: name the type for the OpenAPI document
+    type: String,
     description: `Required with grant_type ${GrantTypes.ImplicitPassword} (deprecated grant, kept for migrating apps)`,
     required: false,
     deprecated: true,
@@ -23,6 +25,8 @@ export class AccessTokenDto {
   public email: string | null = null;
 
   @ApiProperty({
+    // `string | null` erases to Object: name the type for the OpenAPI document
+    type: String,
     required: false,
     description: `Required with grant_type ${GrantTypes.ImplicitPassword} (deprecated grant, kept for migrating apps)`,
     deprecated: true,
@@ -35,6 +39,8 @@ export class AccessTokenDto {
   public password: string | null = null;
 
   @ApiProperty({
+    // `string | null` erases to Object: name the type for the OpenAPI document
+    type: String,
     description: `Required with grant_type ${GrantTypes.ImplicitPassword}, ${GrantTypes.AuthorizationCode}, ${GrantTypes.RefreshToken}. Optional with ${GrantTypes.PKCE}: when sent, it must be the client the code was issued to`,
     required: false,
   })
@@ -53,6 +59,8 @@ export class AccessTokenDto {
   public client_id: string | null = null;
 
   @ApiProperty({
+    // `string | null` erases to Object: name the type for the OpenAPI document
+    type: String,
     description: `Required with grant_type ${GrantTypes.ImplicitPassword}, ${GrantTypes.AuthorizationCode}, ${GrantTypes.RefreshToken}`,
     required: false,
   })
@@ -72,6 +80,8 @@ export class AccessTokenDto {
   public grant_type!: GrantTypes;
 
   @ApiProperty({
+    // `string | null` erases to Object: name the type for the OpenAPI document
+    type: String,
     required: false,
     description: `Required with grant_type ${GrantTypes.PKCE}`,
   })
@@ -81,6 +91,8 @@ export class AccessTokenDto {
   public code_verifier: string | null = null;
 
   @ApiProperty({
+    // `string | null` erases to Object: name the type for the OpenAPI document
+    type: String,
     required: false,
     description: `Required with grant_type ${GrantTypes.PKCE}, ${GrantTypes.AuthorizationCode}`,
   })
@@ -94,6 +106,8 @@ export class AccessTokenDto {
   public code: string | null = null;
 
   @ApiProperty({
+    // `string | null` erases to Object: name the type for the OpenAPI document
+    type: String,
     required: false,
     description: `Required with grant_type ${GrantTypes.RefreshToken}: the refresh token from an earlier token response`,
   })
@@ -105,6 +119,8 @@ export class AccessTokenDto {
   public refresh_token: string | null = null;
 
   @ApiProperty({
+    // `string | null` erases to Object: name the type for the OpenAPI document
+    type: String,
     required: false,
     description: `Optional with grant_type ${GrantTypes.AuthorizationCode}: when sent, it must be the redirect URI the code was issued for. \`redirect_uri\` is the same value under its standard name`,
   })
@@ -116,6 +132,8 @@ export class AccessTokenDto {
   public redirect_url: string | null = null;
 
   @ApiProperty({
+    // `string | null` erases to Object: name the type for the OpenAPI document
+    type: String,
     required: false,
     description: `Standard name of redirect_url (RFC 6749 §4.1.3); takes precedence when both are sent`,
   })

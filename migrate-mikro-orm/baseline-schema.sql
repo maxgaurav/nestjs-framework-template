@@ -13,7 +13,8 @@ CREATE TABLE public.oauth_access_tokens (
     client_id uuid NOT NULL,
     user_id bigint,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    scopes text[] DEFAULT '{}'::text[] NOT NULL
 );
 
 CREATE TABLE public.oauth_authorization_challenges (
@@ -23,17 +24,23 @@ CREATE TABLE public.oauth_authorization_challenges (
     challenge text NOT NULL,
     algorithm character varying(255) NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    redirect_uri text DEFAULT ''::text NOT NULL,
+    expires_at timestamp with time zone,
+    scopes text[] DEFAULT '{}'::text[] NOT NULL
 );
 
 CREATE TABLE public.oauth_clients (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     name character varying(255) NOT NULL,
-    secret character varying(100) NOT NULL,
+    secret character varying(128),
     is_revoked boolean DEFAULT false NOT NULL,
     grant_type character varying(255) NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    redirect_uris text[] DEFAULT '{}'::text[] NOT NULL,
+    is_public boolean DEFAULT false NOT NULL,
+    scopes text[] DEFAULT '{}'::text[] NOT NULL
 );
 
 CREATE TABLE public.oauth_refresh_tokens (
