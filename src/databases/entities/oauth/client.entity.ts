@@ -1,9 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import type { Opt } from '@mikro-orm/core';
-import { Entity, PrimaryKey, Property } from '@mikro-orm/decorators/legacy';
+import {
+  Entity,
+  Filter,
+  PrimaryKey,
+  Property,
+} from '@mikro-orm/decorators/legacy';
 import { TimestampedEntity } from '../timestamped.entity.js';
 import { GrantTypes } from '../../../auth/grant-types/grant-type-implementation.js';
 
+/**
+ * `filters: { active: true }` limits a query to clients that are not revoked. With
+ * `default: true` a filter becomes a default scope, applied to every query of the entity unless
+ * turned off with `filters: { active: false }` (e.g. soft-deleted rows).
+ */
+@Filter({ name: 'active', cond: { is_revoked: false } })
 @Entity({ tableName: 'oauth_clients' })
 export class ClientEntity extends TimestampedEntity {
   // Generated here, so the id is known before the scope flushes; the column keeps its DB default

@@ -22,7 +22,6 @@ import { UserModule } from './user/user.module.js';
 import { MethodChangeMiddleware } from './helpers/middlewares/method-change/method-change.middleware.js';
 import { ModelBootstrapModule } from './databases/model-bootstrap/model-bootstrap.module.js';
 import { FileManagementModule } from './file-management/file-management.module.js';
-import { PaginateOverwriteModule } from './paginate-overwrite/paginate-overwrite.module.js';
 import { UrlManagementModule } from './url-management/url-management.module.js';
 import { ClsModule } from 'nestjs-cls';
 import { Request, Response } from 'express';
@@ -47,7 +46,6 @@ import { RepositoriesModule } from './repositories/repositories.module.js';
     EnvironmentModule,
     DatabasesModule,
     ModelBootstrapModule,
-    PaginateOverwriteModule,
     HealthModule,
     DocumentationHelperModule,
     CommonModule,
