@@ -16,7 +16,6 @@ import {
   STORAGE_MODULE_OPTIONS,
   type StorageModuleOptions,
 } from '@nestjs/storage';
-import { Transaction } from 'sequelize';
 import { generateKeyPairSync } from 'node:crypto';
 import type { JwtModuleOptions } from '@nestjs/jwt';
 import { useContainer } from 'class-validator';
@@ -43,12 +42,9 @@ import {
 import { StorageErrorFilter } from '../src/helpers/filters/storage-error/storage-error.filter.js';
 import { StorageDisks } from '../src/file-management/storage-disks.js';
 import { registerPgTypeParsers } from '../src/helpers/pg-type-parsers/pg-type-parsers.js';
-import {
-  registerSequelizeCls,
-  sequelizeNamespace,
-} from '../src/helpers/sequelize-namespace/sequelize-namespace.js';
+import { registerSequelizeCls } from '../src/helpers/sequelize-namespace/sequelize-namespace.js';
 
-// Mirror the Sequelize setup done in src/main.ts
+// Mirror the setup done in src/main.ts
 registerPgTypeParsers();
 registerSequelizeCls();
 
@@ -73,13 +69,10 @@ class TestingTransactionRollbackError extends Error {
 }
 
 /**
- * The transaction of the running {@link managedTransaction}, read by the request middleware
+ * EntityManager of the running {@link managedTransaction}'s transaction, read by the request
+ * middleware
  */
-let activeTestTransaction: {
-  em: EntityManager;
-  /** Legacy: Sequelize joins through cls-hooked until phase 05 of the MikroORM migration */
-  sequelize: Transaction | null;
-} | null = null;
+let activeTestEm: EntityManager | null = null;
 
 /**
  * Runs every request inside the active test transaction (if any), so all queries of the request
@@ -87,25 +80,18 @@ let activeTestTransaction: {
  * request's own `TransactionInterceptor` scope becomes a savepoint in it.
  */
 const testingTransactionMiddleware = (
-  req: Request,
-  res: Response,
+  _req: Request,
+  _res: Response,
   next: NextFunction,
 ): void => {
-  const test = activeTestTransaction;
-  if (!test) {
+  if (!activeTestEm) {
     next();
     return;
   }
-
-  sequelizeNamespace.bindEmitter(req);
-  sequelizeNamespace.bindEmitter(res);
-  sequelizeNamespace.run(() => {
-    sequelizeNamespace.set('transaction', test.sequelize);
-    // TransactionContext, not RequestContext: RequestContext.create() forks the EntityManager,
-    // and a fork leaves the transaction. Context resolution prefers the transaction context, so
-    // the app's RequestContextMiddleware needs no test-specific logic.
-    TransactionContext.create(test.em, next);
-  });
+  // TransactionContext, not RequestContext: RequestContext.create() forks the EntityManager,
+  // and a fork leaves the transaction. Context resolution prefers the transaction context, so
+  // the app's RequestContextMiddleware needs no test-specific logic.
+  TransactionContext.create(activeTestEm, next);
 };
 
 /**
@@ -253,15 +239,11 @@ export const managedTransaction = async <T>(
   try {
     await RequestContext.create(fork, () =>
       transactions.createManaged(async (em) => {
-        const sequelize: unknown = sequelizeNamespace.get('transaction');
-        activeTestTransaction = {
-          em,
-          sequelize: sequelize instanceof Transaction ? sequelize : null,
-        };
+        activeTestEm = em;
         try {
           result = await callback(em);
         } finally {
-          activeTestTransaction = null;
+          activeTestEm = null;
         }
         // Force rollback after a successful test body.
         throw new TestingTransactionRollbackError();

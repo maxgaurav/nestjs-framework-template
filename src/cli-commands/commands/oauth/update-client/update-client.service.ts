@@ -1,17 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { UseCls } from 'nestjs-cls';
+import { TransactionProviderService } from '../../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import { isUUID } from 'class-validator';
 import {
   type ClientRegistrationChanges,
   ClientRepository,
 } from '../../../../repositories/client/client.repository.js';
-import { ClientModel } from '../../../../databases/models/oauth/client.model.js';
+import { ClientEntity } from '../../../../databases/entities/oauth/client.entity.js';
 import { clientRegistrationProblems } from '../../../../auth/helpers/client-registration-problems/client-registration-problems.js';
 
 @Injectable()
 export class UpdateClientService {
   constructor(
     private readonly clientRepo: ClientRepository,
+    private readonly transactions: TransactionProviderService,
     private logger: Logger,
   ) {}
 
@@ -24,7 +26,7 @@ export class UpdateClientService {
     clientId: string,
     changes: ClientRegistrationChanges,
     { rotateSecret = false }: { rotateSecret?: boolean } = {},
-  ): Promise<{ client: ClientModel; secret: string | null }> {
+  ): Promise<{ client: ClientEntity; secret: string | null }> {
     const lists = [
       changes.addRedirectUris,
       changes.removeRedirectUris,
@@ -47,21 +49,26 @@ export class UpdateClientService {
       );
     }
 
-    const client = isUUID(clientId)
-      ? await this.clientRepo.find(clientId)
-      : null;
-    if (!client) {
-      throw new Error(`Client "${clientId}" not found`);
-    }
+    const { client: updated, secret } = await this.transactions.createManaged(
+      async () => {
+        const client = isUUID(clientId)
+          ? await this.clientRepo.find(clientId)
+          : null;
+        if (!client) {
+          throw new Error(`Client "${clientId}" not found`);
+        }
 
-    if (rotateSecret && client.is_public) {
-      throw new Error(`Client "${clientId}" is public and has no secret`);
-    }
+        if (rotateSecret && client.is_public) {
+          throw new Error(`Client "${clientId}" is public and has no secret`);
+        }
 
-    const updated = await this.clientRepo.updateRegistration(client, changes);
-    const secret = rotateSecret
-      ? await this.clientRepo.rotateSecret(updated)
-      : null;
+        this.clientRepo.updateRegistration(client, changes);
+        return {
+          client,
+          secret: rotateSecret ? this.clientRepo.rotateSecret(client) : null,
+        };
+      },
+    );
     this.logger.log(
       {
         clientId: updated.id,

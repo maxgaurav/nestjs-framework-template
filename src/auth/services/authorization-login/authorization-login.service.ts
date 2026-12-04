@@ -3,7 +3,7 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { UserModel } from '../../../databases/models/user.model.js';
+import { UserEntity } from '../../../databases/entities/user.entity.js';
 import { HashEncryptService } from '../hash-encrypt/hash-encrypt.service.js';
 import { AuthorizationDto } from '../../dtos/authorization.dto.js';
 import type { Request } from 'express';
@@ -34,7 +34,7 @@ export class AuthorizationLoginService {
   })
   public async validate(
     request: Request,
-  ): Promise<{ user: UserModel; authorization: AuthorizationDto }> {
+  ): Promise<{ user: UserEntity; authorization: AuthorizationDto }> {
     request.body = ((request.body as never) || {}) as {
       token?: string;
     };

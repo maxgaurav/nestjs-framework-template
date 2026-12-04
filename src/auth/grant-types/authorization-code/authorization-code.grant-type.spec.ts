@@ -1,80 +1,88 @@
 import { UnprocessableEntityException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { AuthorizationCodeGrantType } from './authorization-code.grant-type.js';
-import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
-import { Test, TestingModule } from '@nestjs/testing';
-import { ClientRepository } from '../../../repositories/client/client.repository.js';
+import type { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
+import type { ClientRepository } from '../../../repositories/client/client.repository.js';
 
 describe('AuthorizationCodeGrantType', () => {
-  let service: AuthorizationCodeGrantType;
+  const user = { id: 1 };
+  const client = { id: 'client', is_revoked: false };
+  const code = (fields: { clientId?: string; revoked?: boolean } = {}) => ({
+    user: { $: user },
+    client: {
+      id: fields.clientId ?? client.id,
+      $: { ...client, is_revoked: fields.revoked ?? false },
+    },
+    redirect_uri: 'https://app.example.com/callback',
+  });
+  const challengeRepo = { consumeCode: vi.fn() };
+  const clientRepo = { findForIdAndSecret: vi.fn() };
+  const grant = new AuthorizationCodeGrantType(
+    challengeRepo as unknown as AuthorizationChallengeRepository,
+    clientRepo as unknown as ClientRepository,
+  );
+  const validate = (payload: Record<string, unknown> = {}) =>
+    grant.validate({
+      code: 'code',
+      client_id: 'client',
+      client_secret: 'secret',
+      ...payload,
+    } as never);
 
-  const authChallengeRepo: AuthorizationChallengeRepository = {
-    verifyWithClientId: () => Promise.resolve(false),
-  } as unknown as AuthorizationChallengeRepository;
-
-  const clientRepo = {
-    findForIdAndSecret: () => Promise.resolve({ id: 'client' }),
-  } as unknown as ClientRepository;
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        AuthorizationCodeGrantType,
-        {
-          provide: AuthorizationChallengeRepository,
-          useValue: authChallengeRepo,
-        },
-        { provide: ClientRepository, useValue: clientRepo },
-      ],
-    }).compile();
-
-    service = await module.resolve<AuthorizationCodeGrantType>(
-      AuthorizationCodeGrantType,
-    );
+  beforeEach(() => {
+    vi.resetAllMocks();
+    clientRepo.findForIdAndSecret.mockResolvedValue(client);
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  it('returns the user and client the code was issued for', async () => {
+    challengeRepo.consumeCode.mockResolvedValue(code());
+
+    await expect(validate()).resolves.toEqual({
+      user,
+      client: expect.objectContaining({ id: 'client' }),
+    });
+  });
+
+  it('accepts the redirect URI the code was issued for', async () => {
+    challengeRepo.consumeCode.mockResolvedValue(code());
+
+    await expect(
+      validate({ redirect_uri: 'https://app.example.com/callback' }),
+    ).resolves.toBeDefined();
   });
 
   it.each([
-    { result: false, type: 'the code is invalid' },
+    { type: 'the code is unknown, used or expired', found: null },
     {
-      result: { user: { id: 1 }, client: { is_revoked: true } },
-      type: 'the client was revoked after authorization',
+      type: 'the code was issued to another client',
+      found: code({ clientId: 'other' }),
     },
-  ])('should reject when $type', async ({ result }) => {
-    vi.spyOn(authChallengeRepo, 'verifyWithClientId').mockResolvedValue(
-      result as never,
-    );
+    {
+      type: 'the client was revoked after authorization',
+      found: code({ revoked: true }),
+    },
+  ])('rejects when $type', async ({ found }) => {
+    challengeRepo.consumeCode.mockResolvedValue(found);
 
-    await expect(
-      service.validate({ code: 'code', client_id: 'client' } as never),
-    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    await expect(validate()).rejects.toBeInstanceOf(
+      UnprocessableEntityException,
+    );
   });
 
-  it('should return user and client for an active client', async () => {
-    const result = { user: { id: 1 }, client: { is_revoked: false } };
-    vi.spyOn(authChallengeRepo, 'verifyWithClientId').mockResolvedValue(
-      result as never,
-    );
+  it('rejects another redirect URI', async () => {
+    challengeRepo.consumeCode.mockResolvedValue(code());
 
     await expect(
-      service.validate({ code: 'code', client_id: 'client' } as never),
-    ).resolves.toEqual(result);
+      validate({ redirect_uri: 'https://app.example.com/other' }),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
 
   it('rejects without redeeming the code when the client does not authenticate', async () => {
-    vi.spyOn(clientRepo, 'findForIdAndSecret').mockResolvedValue(null);
-    const verifySpy = vi.spyOn(authChallengeRepo, 'verifyWithClientId');
+    clientRepo.findForIdAndSecret.mockResolvedValue(null);
 
-    await expect(
-      service.validate({
-        code: 'code',
-        client_id: 'client',
-        client_secret: 'wrong',
-      } as never),
-    ).rejects.toBeInstanceOf(UnprocessableEntityException);
-    expect(verifySpy).not.toHaveBeenCalled();
+    await expect(validate({ client_secret: 'wrong' })).rejects.toBeInstanceOf(
+      UnprocessableEntityException,
+    );
+    expect(challengeRepo.consumeCode).not.toHaveBeenCalled();
   });
 });

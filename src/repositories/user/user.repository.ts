@@ -1,62 +1,27 @@
 import { Injectable } from '@nestjs/common';
-import { UserModel } from '../../databases/models/user.model.js';
-import { Transaction } from 'sequelize';
-import { InjectModel } from '@nestjs/sequelize';
+import { EntityManager } from '@mikro-orm/postgresql';
+import { BaseRepository } from '../base/base.repository.js';
+import { UserEntity } from '../../databases/entities/user.entity.js';
 
 @Injectable()
-export class UserRepository {
-  constructor(@InjectModel(UserModel) public userModel: typeof UserModel) {}
-
-  /**
-   * Find by email or returns null when not found
-   * @param email
-   * @param transaction
-   */
-  public findByEmail(
-    email: string,
-    transaction?: Transaction,
-  ): Promise<UserModel | null> {
-    return this.userModel
-      .findOne({ where: { email }, transaction })
-      .then((result) => (result ? result : null));
+export class UserRepository extends BaseRepository<UserEntity> {
+  constructor(em: EntityManager) {
+    super(em, UserEntity);
   }
 
-  /**
-   * Find user by email or fail
-   * @param email
-   * @param transaction
-   */
-  public findByEmailOrFail(
-    email: string,
-    transaction?: Transaction,
-  ): Promise<UserModel> {
-    return this.userModel.findOne({
-      where: { email },
-      transaction,
-      rejectOnEmpty: true,
-    });
+  public findByEmail(email: string): Promise<UserEntity | null> {
+    return this.findOneBy({ email });
   }
 
-  /**
-   * Finds the user or fails
-   * @param id
-   * @param transaction
-   */
-  public findOrFail(id: number, transaction?: Transaction): Promise<UserModel> {
-    return this.userModel.findByPk(id, { transaction, rejectOnEmpty: true });
+  public findByEmailOrFail(email: string): Promise<UserEntity> {
+    return this.em.findOneOrFail(UserEntity, { email });
   }
 
   /**
    * Stores a new password hash (already hashed by HashEncryptService)
-   * @param user
-   * @param passwordHash
-   * @param transaction
    */
-  public updatePassword(
-    user: UserModel,
-    passwordHash: string,
-    transaction?: Transaction,
-  ): Promise<UserModel> {
-    return user.setAttributes({ password: passwordHash }).save({ transaction });
+  public updatePassword(user: UserEntity, passwordHash: string): UserEntity {
+    user.password = passwordHash;
+    return user;
   }
 }

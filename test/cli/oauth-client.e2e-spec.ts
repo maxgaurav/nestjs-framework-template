@@ -10,7 +10,9 @@ import {
 } from '../../src/repositories/client/client.repository.js';
 import { GenerateClientService } from '../../src/cli-commands/commands/oauth/generate-client/generate-client.service.js';
 import { UpdateClientService } from '../../src/cli-commands/commands/oauth/update-client/update-client.service.js';
-import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
+import { EntityManager } from '@mikro-orm/postgresql';
+import { TransactionProviderService } from '../../src/transaction-manager/services/transaction-provider/transaction-provider.service.js';
+import { ClientEntity } from '../../src/databases/entities/oauth/client.entity.js';
 
 /**
  * The services behind `oauth:generate-client` and `oauth:client:update`, against the real
@@ -29,16 +31,22 @@ describe('OAuth client CLI (e2e)', () => {
   beforeAll(async () => {
     [app] = await basicE2eSetup();
     const repository = app.get(ClientRepository);
-    generate = new GenerateClientService(repository, logger);
-    update = new UpdateClientService(repository, logger);
+    const transactions = app.get(TransactionProviderService);
+    generate = new GenerateClientService(repository, transactions, logger);
+    update = new UpdateClientService(repository, transactions, logger);
   });
 
   afterAll(async () => {
     await app.close();
   });
 
-  const reload = (client: ClientModel) =>
-    ClientModel.findByPk(client.id, { rejectOnEmpty: true });
+  /** The client as stored, not the managed instance */
+  const reload = (client: ClientEntity) => {
+    const em = app.get(EntityManager);
+    em.clear();
+    return em.findOneOrFail(ClientEntity, client.id);
+  };
+  const clientCount = () => app.get(EntityManager).count(ClientEntity);
 
   describe('oauth:generate-client', () => {
     it('creates a public pkce client with redirect URIs and scopes, without a secret', () =>
@@ -89,7 +97,7 @@ describe('OAuth client CLI (e2e)', () => {
       [{ scopes: ['two words'] }, 'is not a valid scope'],
     ])('refuses an invalid registration %o', (registration, problem) =>
       managedTransaction(app, async () => {
-        const before = await ClientModel.count();
+        const before = await clientCount();
         await expect(
           generate.generateClient(
             'Bad',
@@ -97,7 +105,7 @@ describe('OAuth client CLI (e2e)', () => {
             registration,
           ),
         ).rejects.toThrow(problem);
-        expect(await ClientModel.count()).toEqual(before);
+        expect(await clientCount()).toEqual(before);
       }),
     );
   });

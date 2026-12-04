@@ -2,13 +2,13 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AuthService } from './auth.service.js';
 import { UserRepository } from '../../../repositories/user/user.repository.js';
 import { HashEncryptService } from '../hash-encrypt/hash-encrypt.service.js';
-import { UserModel } from '../../../databases/models/user.model.js';
+import { UserEntity } from '../../../databases/entities/user.entity.js';
 import { ConfigService } from '@nestjs/config';
-import { AccessTokenRepoService } from '../oauth/access-token-repo/access-token-repo.service.js';
+import { AccessTokenRepository } from '../../../repositories/access-token/access-token.repository.js';
+import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import { JwtService } from '@nestjs/jwt';
-import { AccessTokenModel } from '../../../databases/models/oauth/access-token.model.js';
-import { RefreshTokenRepoService } from '../oauth/refresh-token-repo/refresh-token-repo.service.js';
-import { RefreshTokenModel } from '../../../databases/models/oauth/refresh-token.model.js';
+import { RefreshTokenRepository } from '../../../repositories/refresh-token/refresh-token.repository.js';
+import { RefreshTokenEntity } from '../../../databases/entities/oauth/refresh-token.entity.js';
 
 const FakedEmail = 'email@email.com';
 describe('AuthService', () => {
@@ -28,7 +28,7 @@ describe('AuthService', () => {
         },
       })[key],
   } as any;
-  const accessTokenRepo: AccessTokenRepoService = {
+  const accessTokenRepo: AccessTokenRepository = {
     findForActiveState: (value: any) => value,
   } as any;
   const jwtService: JwtService = {
@@ -41,8 +41,8 @@ describe('AuthService', () => {
     findOrFail: (value: any) => value,
   } as any;
 
-  const refreshTokenRepo: RefreshTokenRepoService = {
-    find: (value: any) => value,
+  const refreshTokenRepo: RefreshTokenRepository = {
+    findWithAccessToken: (value: any) => value,
   } as any;
 
   beforeEach(async () => {
@@ -58,15 +58,19 @@ describe('AuthService', () => {
           useValue: configService,
         },
         {
-          provide: AccessTokenRepoService,
+          provide: AccessTokenRepository,
           useValue: accessTokenRepo,
+        },
+        {
+          provide: TransactionProviderService,
+          useValue: { createManaged: (callback: () => unknown) => callback() },
         },
         {
           provide: JwtService,
           useValue: jwtService,
         },
         {
-          provide: RefreshTokenRepoService,
+          provide: RefreshTokenRepository,
           useValue: refreshTokenRepo,
         },
         HashEncryptService,
@@ -83,7 +87,7 @@ describe('AuthService', () => {
   });
 
   it('should return user when user is found and hash passes', async () => {
-    const user: UserModel = {
+    const user: UserEntity = {
       id: 1,
       email: FakedEmail,
       password: await hashService.createHash('password'),
@@ -99,7 +103,7 @@ describe('AuthService', () => {
   });
 
   it('should return null when user is not found', async () => {
-    const user: UserModel = {
+    const user: UserEntity = {
       id: 1,
       email: FakedEmail,
       password: await hashService.createHash('password'),
@@ -116,7 +120,7 @@ describe('AuthService', () => {
   });
 
   it('should return null when password hash do not match', async () => {
-    const user: UserModel = {
+    const user: UserEntity = {
       id: 1,
       email: FakedEmail,
       password: await hashService.createHash('passwordNotMatch'),
@@ -133,7 +137,7 @@ describe('AuthService', () => {
   });
 
   it('should return the user model form service for the user id', async () => {
-    const user: UserModel = {
+    const user: UserEntity = {
       id: 1,
       email: FakedEmail,
       password: 'passwordHash',
@@ -165,7 +169,7 @@ describe('AuthService', () => {
         callback();
       });
 
-    const user: UserModel = { id: 1 } as any;
+    const user: UserEntity = { id: 1 } as any;
     await service.mapSessionWithUser(session, user);
     expect(session).toEqual(
       expect.objectContaining({
@@ -194,7 +198,7 @@ describe('AuthService', () => {
         callback();
       });
 
-    const user: UserModel = { id: 1 } as any;
+    const user: UserEntity = { id: 1 } as any;
     let errorThrown = false;
     try {
       await service.mapSessionWithUser(session, user);
@@ -208,67 +212,50 @@ describe('AuthService', () => {
     expect(regenerateSpy).toHaveBeenCalled();
   });
 
-  it('should return user when searching for user by token', async () => {
+  it('returns the user of an active access token', async () => {
     const decodeSpy = vi
       .spyOn(jwtService, 'verifyAsync')
       .mockReturnValue(Promise.resolve('decoded') as any);
-    const token: AccessTokenModel = { id: 'id', user_id: 1 } as any;
-    const user: UserModel = { id: 1 } as any;
+    const user: UserEntity = { id: 1 } as any;
     const findActiveToken = vi
       .spyOn(accessTokenRepo, 'findForActiveState')
-      .mockReturnValue(Promise.resolve(token));
-
-    const loggedInUserSpy = vi
-      .spyOn(service, 'getLoggedInUser')
-      .mockReturnValue(Promise.resolve(user));
+      .mockReturnValue(Promise.resolve({ id: 'id', user: { $: user } }) as any);
 
     expect(await service.findUserByToken('token')).toEqual(user);
     expect(decodeSpy).toHaveBeenCalledWith('token');
     expect(findActiveToken).toHaveBeenCalledWith('decoded');
-    expect(loggedInUserSpy).toHaveBeenCalledWith(token.user_id);
   });
 
-  it('should return null when searching for user by token returns no result for user', async () => {
-    const decodeSpy = vi
-      .spyOn(jwtService, 'verifyAsync')
-      .mockReturnValue(Promise.resolve('decoded') as any);
-    const token: AccessTokenModel = { id: 'id', user_id: 1 } as any;
-    const findActiveToken = vi
-      .spyOn(accessTokenRepo, 'findForActiveState')
-      .mockReturnValue(Promise.resolve(token));
-
-    const loggedInUserSpy = vi
-      .spyOn(service, 'getLoggedInUser')
-      .mockReturnValue(Promise.resolve(null as never));
+  it('returns null when no active access token matches', async () => {
+    vi.spyOn(jwtService, 'verifyAsync').mockReturnValue(
+      Promise.resolve('decoded') as any,
+    );
+    vi.spyOn(accessTokenRepo, 'findForActiveState').mockReturnValue(
+      Promise.resolve(null),
+    );
 
     expect(await service.findUserByToken('token')).toEqual(null);
-    expect(decodeSpy).toHaveBeenCalledWith('token');
-    expect(findActiveToken).toHaveBeenCalledWith('decoded');
-    expect(loggedInUserSpy).toHaveBeenCalledWith(token.user_id);
   });
 
-  it('should return null when access token is not mapped to user', async () => {
-    const decodeSpy = vi
-      .spyOn(jwtService, 'verifyAsync')
-      .mockReturnValue(Promise.resolve('decoded') as any);
-    const token: AccessTokenModel = { id: 'id', user_id: null } as any;
-    const findActiveToken = vi
-      .spyOn(accessTokenRepo, 'findForActiveState')
-      .mockReturnValue(Promise.resolve(token));
+  it('returns null for a client-only access token (no user)', async () => {
+    vi.spyOn(jwtService, 'verifyAsync').mockReturnValue(
+      Promise.resolve('decoded') as any,
+    );
+    vi.spyOn(accessTokenRepo, 'findForActiveState').mockReturnValue(
+      Promise.resolve({ id: 'id', user: null }) as any,
+    );
 
     expect(await service.findUserByToken('token')).toEqual(null);
-    expect(decodeSpy).toHaveBeenCalledWith('token');
-    expect(findActiveToken).toHaveBeenCalledWith('decoded');
   });
 
   it('should return refresh token from hashed token', async () => {
     const decodeSpy = vi
       .spyOn(jwtService, 'verifyAsync')
       .mockReturnValue(Promise.resolve('token') as any);
-    const refreshToken: RefreshTokenModel = { id: 'token' } as any;
+    const refreshToken: RefreshTokenEntity = { id: 'token' } as any;
     const findSpy = vi
-      .spyOn(refreshTokenRepo, 'find')
-      .mockReturnValue(Promise.resolve(refreshToken));
+      .spyOn(refreshTokenRepo, 'findWithAccessToken')
+      .mockReturnValue(Promise.resolve(refreshToken) as any);
 
     expect(await service.findRefreshToken('hashed')).toEqual(refreshToken);
     expect(decodeSpy).toHaveBeenCalledWith('hashed');

@@ -1,6 +1,6 @@
 import { Injectable, Scope } from '@nestjs/common';
 import { RedirectRouteExecutorInterface } from '../../../interfaces/redirect-route-executor.interface.js';
-import { AuthorizationChallengeModel } from '../../../databases/models/oauth/authorization-challenge.model.js';
+import { AuthorizationChallengeEntity } from '../../../databases/entities/oauth/authorization-challenge.entity.js';
 import { Request } from 'express';
 
 @Injectable({ scope: Scope.TRANSIENT })
@@ -14,7 +14,7 @@ export class AuthorizationRedirector implements RedirectRouteExecutorInterface {
    */
   generateUrl(
     request: Request,
-    response: AuthorizationChallengeModel,
+    response: AuthorizationChallengeEntity,
   ): Promise<string> | string {
     // The original authorization request travels (encrypted) in the form token; the redirect
     // URI comes from the code itself, which only ever holds a registered one

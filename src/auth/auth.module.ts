@@ -18,8 +18,6 @@ import { JwtModule } from '@nestjs/jwt';
 import { TokenRequestService } from './services/token-request/token-request.service.js';
 import { AuthorizationCompletionService } from './services/authorization-completion/authorization-completion.service.js';
 import { OauthController } from './controllers/oauth/oauth.controller.js';
-import { AccessTokenRepoService } from './services/oauth/access-token-repo/access-token-repo.service.js';
-import { RefreshTokenRepoService } from './services/oauth/refresh-token-repo/refresh-token-repo.service.js';
 import { AuthorizationLoginService } from './services/authorization-login/authorization-login.service.js';
 import { AuthorizationRedirector } from './redirections/authorization/authorization.redirector.js';
 import { ImplicitPasswordGrantType } from './grant-types/implicit-password/implicit-password.grant-type.js';
@@ -51,8 +49,6 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     JwtTokenManagerService,
     TokenRequestService,
     AuthorizationCompletionService,
-    AccessTokenRepoService,
-    RefreshTokenRepoService,
     AuthorizationLoginService,
     AuthorizationRedirector,
     ImplicitPasswordGrantType,
@@ -65,12 +61,7 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     RestartLoginRedirector,
   ],
   controllers: [OauthController, AuthorizationController],
-  exports: [
-    AuthService,
-    HashEncryptService,
-    AccessTokenRepoService,
-    RefreshTokenRepoService,
-  ],
+  exports: [AuthService, HashEncryptService],
 })
 export class AuthModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

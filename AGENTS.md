@@ -247,7 +247,6 @@ API controllers must not return raw unshaped models to clients.
 - All repositories live under `src/repositories/` (folder-per-class, e.g. `user/user.repository.ts` → `UserRepository`), are registered in `RepositoriesModule`, and **must be exported** from that module.
 - A repository may own one or more models that belong to the same flow (e.g. `User` and `UserProfile` in `UserRepository`). Closely related data stays together; separate concerns get their own repository (e.g. user addresses → `UserAddressRepository`).
 - A repository may inject another repository to delegate or reuse logic. Prefer **downflow** dependencies (higher-level / aggregating repos depend on more focused ones) so `forwardRef` stays rare.
-- **Legacy:** existing `*-repo.service.ts` / `XxxRepoService` should be renamed to `*.repository.ts` / `XxxRepository` when touched; do not add new `*-repo.service` files.
 - All database calls go through repositories. Controllers, services, grant types, validators, etc. must not call models / Sequelize / query interfaces directly.
 
 ## Migrations & CLI

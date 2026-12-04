@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
-import type { AuthorizationChallengeModel } from '../../../databases/models/oauth/authorization-challenge.model.js';
-import type { UserModel } from '../../../databases/models/user.model.js';
+import type { AuthorizationChallengeEntity } from '../../../databases/entities/oauth/authorization-challenge.entity.js';
+import type { UserEntity } from '../../../databases/entities/user.entity.js';
 import type { AuthorizationDto } from '../../dtos/authorization.dto.js';
 import { GrantTypes } from '../../grant-types/grant-type-implementation.js';
 
@@ -28,9 +28,9 @@ export class AuthorizationCompletionService {
    * @param authorization what they authorize
    */
   public complete(
-    user: UserModel,
+    user: UserEntity,
     authorization: AuthorizationDto,
-  ): Promise<AuthorizationChallengeModel> {
+  ): AuthorizationChallengeEntity {
     switch (authorization.grant_type) {
       case GrantTypes.PKCE:
         return this.authorizationChallengeRepo.createWithPkceCodeChallenge(
@@ -49,9 +49,7 @@ export class AuthorizationCompletionService {
           authorization.redirect_url,
         );
       default:
-        return Promise.reject(
-          new GrantTypeNotAllowedError(authorization.grant_type),
-        );
+        throw new GrantTypeNotAllowedError(authorization.grant_type);
     }
   }
 }

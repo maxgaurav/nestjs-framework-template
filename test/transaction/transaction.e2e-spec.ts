@@ -1,6 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { getModelToken } from '@nestjs/sequelize';
 import { MikroORM } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { faker } from '@faker-js/faker';
@@ -8,8 +7,7 @@ import request from 'supertest';
 import { basicE2eSetup, managedTransaction } from '../basic-e2e-setup.js';
 import { userFactory } from '../factories/user.factory.js';
 import { clientFactory } from '../factories/client.factory.js';
-import { UserModel } from '../../src/databases/models/user.model.js';
-import { AccessTokenModel } from '../../src/databases/models/oauth/access-token.model.js';
+import { AccessTokenEntity } from '../../src/databases/entities/oauth/access-token.entity.js';
 import { UserEntity } from '../../src/databases/entities/user.entity.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
 import {
@@ -38,12 +36,10 @@ describe('E2E transaction setup', () => {
     await app.close();
   });
 
-  // Legacy: the OAuth flow still writes through Sequelize (phase 05 of the MikroORM migration)
   it('lets guards and validators see data created in the test transaction', async () => {
-    const users = app.get<typeof UserModel>(getModelToken(UserModel));
     const password = 'Secret-password-1';
 
-    const userEmail = await managedTransaction(app, async () => {
+    const userEmail = await managedTransaction(app, async (em) => {
       // Created without passing a transaction: joins the test transaction
       const client = await clientFactory(app, GrantTypes.ImplicitPassword);
       const user = await userFactory(app, { password });
@@ -69,17 +65,13 @@ describe('E2E transaction setup', () => {
       );
 
       // Written by the request's savepoint, visible to the test transaction
-      expect(
-        await app
-          .get<typeof AccessTokenModel>(getModelToken(AccessTokenModel))
-          .count({ where: { user_id: user.id } }),
-      ).toEqual(1);
+      expect(await em.count(AccessTokenEntity, { user: user.id })).toEqual(1);
 
       return user.email;
     });
 
     // Everything was rolled back with the test transaction
-    expect(await users.findOne({ where: { email: userEmail } })).toBeNull();
+    expect(await committedUser(userEmail)).toBeNull();
   });
 
   it('commits the request scope into the test transaction and runs after-commit callbacks', async () => {

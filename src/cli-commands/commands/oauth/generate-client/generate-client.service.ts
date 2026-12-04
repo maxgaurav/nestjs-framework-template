@@ -5,6 +5,7 @@ import {
 } from '../../../../repositories/client/client.repository.js';
 import { GrantTypes } from '../../../../auth/grant-types/grant-type-implementation.js';
 import { UseCls } from 'nestjs-cls';
+import { TransactionProviderService } from '../../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import {
   clientRegistrationProblems,
   usesRedirectUris,
@@ -14,6 +15,7 @@ import {
 export class GenerateClientService {
   constructor(
     private readonly clientRepo: ClientRepository,
+    private readonly transactions: TransactionProviderService,
     private logger: Logger,
   ) {}
 
@@ -37,7 +39,11 @@ export class GenerateClientService {
     this.logger.debug('Generating client', 'CliCommandModule');
     this.logger.debug(`Name provided: ${name}`, 'CliCommandModule');
     this.logger.debug(`Grant Type provided: ${grantType}`, 'CliCommandModule');
-    const created = await this.clientRepo.create(name, grantType, registration);
+    const created = await this.transactions.createManaged(() =>
+      Promise.resolve(
+        this.clientRepo.createClient(name, grantType, registration),
+      ),
+    );
     const { client } = created;
     this.logger.log(
       {

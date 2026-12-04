@@ -11,7 +11,7 @@ import { Request } from 'express';
 import { AuthService } from '../../services/auth/auth.service.js';
 import { catchError, map } from 'rxjs/operators';
 import { notFoundPipe } from '../../../helpers/not-found-pipe.js';
-import { UserModel } from '../../../databases/models/user.model.js';
+import { UserEntity } from '../../../databases/entities/user.entity.js';
 
 @Injectable()
 export class WebGuard implements CanActivate {
@@ -49,7 +49,7 @@ export class WebGuard implements CanActivate {
   protected getUser(
     request: Request,
     userId: number | null,
-  ): Observable<UserModel | null | boolean> {
+  ): Observable<UserEntity | null | boolean> {
     return from(
       userId
         ? this.authService.getLoggedInUser(userId)
@@ -120,7 +120,7 @@ export class WebGuard implements CanActivate {
    */
   protected mapUserToRequest(
     request: Request,
-    user: UserModel | null | boolean,
+    user: UserEntity | null | boolean,
   ): boolean {
     if (!!user && typeof user !== 'boolean') {
       request.user = user;

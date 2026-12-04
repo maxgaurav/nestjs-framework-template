@@ -2,13 +2,13 @@ import { firstValueFrom, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { notFoundPipe } from './not-found-pipe.js';
 import { NotFoundException } from '@nestjs/common';
-import { EmptyResultError } from 'sequelize';
+import { NotFoundError } from '@mikro-orm/core';
 
 describe('not-found-pipe', () => {
   test('should return not found exception when entity not found is thrown', async () => {
     const action = of(true).pipe(
       map(() => {
-        throw new EmptyResultError('');
+        throw NotFoundError.findOneFailed('UserEntity', { id: 1 });
       }),
     );
     let isResolved = false;

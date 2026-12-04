@@ -11,9 +11,7 @@ import {
 import { AuthService } from '../../services/auth/auth.service.js';
 import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
-import { RefreshTokenModel } from '../../../databases/models/oauth/refresh-token.model.js';
-import { AccessTokenModel } from '../../../databases/models/oauth/access-token.model.js';
-import { UserModel } from '../../../databases/models/user.model.js';
+import { RefreshTokenEntity } from '../../../databases/entities/oauth/refresh-token.entity.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
 
 const invalid = (property: string, message: string) =>
@@ -53,28 +51,24 @@ export class RefreshTokenGrantType implements GrantTypeImplementation {
     const refreshToken = await this.findRefreshToken(
       payload.refresh_token as string,
     );
-    const accessToken = refreshToken
-      ? await refreshToken.$get('accessToken')
-      : null;
+    const user = refreshToken?.accessToken.$.user?.$;
 
-    // Unknown, expired, already rotated, or issued to another client: all the same answer
+    // Unknown, expired, already rotated, issued to another client or to no user: all the same
+    // answer
     if (
       !refreshToken ||
-      !accessToken ||
+      !user ||
       this.isExpired(refreshToken) ||
-      accessToken.client_id !== client.id
+      refreshToken.accessToken.$.client.id !== client.id
     ) {
       throw invalid('refresh_token', 'The refresh token is invalid or expired');
     }
 
-    const user = await this.userOf(accessToken);
     return { client, user, refreshToken };
   }
 
   /** A malformed or wrongly signed token is an invalid grant, not a server error */
-  protected async findRefreshToken(
-    token: string,
-  ): Promise<RefreshTokenModel | null> {
+  protected async findRefreshToken(token: string) {
     try {
       return await this.authService.findRefreshToken(token);
     } catch {
@@ -82,18 +76,10 @@ export class RefreshTokenGrantType implements GrantTypeImplementation {
     }
   }
 
-  protected isExpired(refreshToken: RefreshTokenModel): boolean {
+  protected isExpired(refreshToken: RefreshTokenEntity): boolean {
     return (
       !!refreshToken.expires_at &&
-      Date.now() > new Date(refreshToken.expires_at).getTime()
+      Date.now() > refreshToken.expires_at.getTime()
     );
-  }
-
-  protected async userOf(accessToken: AccessTokenModel): Promise<UserModel> {
-    const user = await accessToken.$get('user');
-    if (!user) {
-      throw invalid('refresh_token', 'The refresh token is invalid or expired');
-    }
-    return user;
   }
 }

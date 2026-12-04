@@ -4,21 +4,20 @@ import request from 'supertest';
 import { basicE2eSetup, managedTransaction } from '../basic-e2e-setup.js';
 import { userFactory } from '../factories/user.factory.js';
 import { clientFactory, type TestClient } from '../factories/client.factory.js';
-import { UserModel } from '../../src/databases/models/user.model.js';
+import { UserEntity } from '../../src/databases/entities/user.entity.js';
 import {
   ClientRepository,
   hashClientSecret,
 } from '../../src/repositories/client/client.repository.js';
-import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
+import { ClientEntity } from '../../src/databases/entities/oauth/client.entity.js';
 import { HASH_SECRETS_SQL } from '../../src/databases/migrations/20261204011503-HashOauthClientSecrets.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
-import { getModelToken } from '@nestjs/sequelize';
 import { hash as hashBcrypt } from 'bcrypt';
 import { createHmac } from 'node:crypto';
 import { AuthService } from '../../src/auth/services/auth/auth.service.js';
-import { RefreshTokenRepoService } from '../../src/auth/services/oauth/refresh-token-repo/refresh-token-repo.service.js';
-import { AccessTokenModel } from '../../src/databases/models/oauth/access-token.model.js';
-import { AccessTokenRepoService } from '../../src/auth/services/oauth/access-token-repo/access-token-repo.service.js';
+import { RefreshTokenEntity } from '../../src/databases/entities/oauth/refresh-token.entity.js';
+import { AccessTokenEntity } from '../../src/databases/entities/oauth/access-token.entity.js';
+import { AccessTokenRepository } from '../../src/repositories/access-token/access-token.repository.js';
 
 describe('OAuth token endpoints (e2e)', () => {
   let app: NestExpressApplication;
@@ -32,7 +31,7 @@ describe('OAuth token endpoints (e2e)', () => {
     await app.close();
   });
 
-  const passwordGrant = (client: TestClient, user: UserModel) =>
+  const passwordGrant = (client: TestClient, user: UserEntity) =>
     request(app.getHttpServer())
       .post('/oauth/token')
       .set('Accept', 'application/json')
@@ -63,16 +62,16 @@ describe('OAuth token endpoints (e2e)', () => {
       }));
 
     it('upgrades a bcrypt password hash to argon2id on sign-in', () =>
-      managedTransaction(app, async () => {
+      managedTransaction(app, async (em) => {
         const client = await clientFactory(app, GrantTypes.ImplicitPassword);
         const user = await userFactory(app, { password });
         const bcryptHash = await hashBcrypt(password, 4);
-        await UserModel.update(
-          { password: bcryptHash },
-          { where: { id: user.id } },
-        );
-        const storedHash = async () =>
-          (await UserModel.findByPk(user.id, { rejectOnEmpty: true })).password;
+        user.password = bcryptHash;
+        await em.flush();
+        const storedHash = async () => {
+          em.clear();
+          return (await em.findOneOrFail(UserEntity, user.id)).password;
+        };
 
         // A wrong password never rehashes
         await request(app.getHttpServer())
@@ -117,11 +116,10 @@ describe('OAuth token endpoints (e2e)', () => {
       }));
 
     it('stores only the hash of the client secret', () =>
-      managedTransaction(app, async () => {
+      managedTransaction(app, async (em) => {
         const client = await clientFactory(app, GrantTypes.ImplicitPassword);
-        const stored = await ClientModel.findByPk(client.id, {
-          rejectOnEmpty: true,
-        });
+        em.clear();
+        const stored = await em.findOneOrFail(ClientEntity, client.id);
 
         expect(stored.secret).not.toEqual(client.plainSecret);
         expect(stored.secret).toEqual(hashClientSecret(client.plainSecret!));
@@ -130,28 +128,29 @@ describe('OAuth token endpoints (e2e)', () => {
     // A client from before the HashOauthClientSecrets migration had its plain secret stored;
     // the migration hashes it in place and the client keeps its secret
     it('authenticates a client whose plain secret was hashed by the migration', () =>
-      managedTransaction(app, async () => {
+      managedTransaction(app, async (em) => {
         const client = await clientFactory(app, GrantTypes.ImplicitPassword);
         const user = await userFactory(app, { password });
-        await ClientModel.update(
-          { secret: client.plainSecret },
-          { where: { id: client.id } },
-        );
+        client.secret = client.plainSecret;
+        await em.flush();
         await passwordGrant(client, user).expect(
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
 
         // Twice: running the migration again (after a rollback) must not hash the hash
-        await ClientModel.sequelize!.query(HASH_SECRETS_SQL);
-        await ClientModel.sequelize!.query(HASH_SECRETS_SQL);
+        await em.execute(HASH_SECRETS_SQL);
+        await em.execute(HASH_SECRETS_SQL);
+        // The managed client still holds the plain secret
+        em.clear();
 
         await passwordGrant(client, user).expect(HttpStatus.CREATED);
       }));
 
     it('rejects a revoked client', () =>
-      managedTransaction(app, async () => {
+      managedTransaction(app, async (em) => {
         const client = await clientFactory(app, GrantTypes.ImplicitPassword);
-        await app.get(ClientRepository).revoke(client);
+        app.get(ClientRepository).revoke(client);
+        await em.flush();
         const user = await userFactory(app, { password });
 
         await passwordGrant(client, user).expect(
@@ -183,23 +182,21 @@ describe('OAuth token endpoints (e2e)', () => {
       }));
   });
 
-  // Regression: a class-field association (instead of `declare`) is re-initialised after
-  // Sequelize's constructor and wipes the eager-loaded association
-  it('loads an active access token with its client association', () =>
-    managedTransaction(app, async () => {
+  it('loads an active access token with its client and user', () =>
+    managedTransaction(app, async (em) => {
       const client = await clientFactory(app, GrantTypes.ImplicitPassword);
       const user = await userFactory(app, { password });
       await passwordGrant(client, user).expect(HttpStatus.CREATED);
 
-      const issued = await app
-        .get<typeof AccessTokenModel>(getModelToken(AccessTokenModel))
-        .findOne({ where: { user_id: user.id } });
+      em.clear();
+      const issued = await em.findOne(AccessTokenEntity, { user: user.id });
       expect(issued).not.toBeNull();
 
       const active = await app
-        .get(AccessTokenRepoService)
+        .get(AccessTokenRepository)
         .findForActiveState(issued!.id);
-      expect(active?.client?.id).toEqual(client.id);
+      expect(active?.client.id).toEqual(client.id);
+      expect(active?.user?.$.email).toEqual(user.email);
     }));
 
   describe('bearer token signatures', () => {
@@ -229,13 +226,11 @@ describe('OAuth token endpoints (e2e)', () => {
     // Regression: tokens were signed HS256 with the (empty) private key file as the secret, so
     // anyone could produce a valid signature
     it('rejects a token signed HS256 with an empty secret', () =>
-      managedTransaction(app, async () => {
+      managedTransaction(app, async (em) => {
         const client = await clientFactory(app, GrantTypes.ImplicitPassword);
         const user = await userFactory(app, { password });
         await passwordGrant(client, user).expect(HttpStatus.CREATED);
-        const issued = await app
-          .get<typeof AccessTokenModel>(getModelToken(AccessTokenModel))
-          .findOne({ where: { user_id: user.id } });
+        const issued = await em.findOne(AccessTokenEntity, { user: user.id });
 
         const encode = (value: object | string) =>
           Buffer.from(
@@ -278,9 +273,6 @@ describe('OAuth token endpoints (e2e)', () => {
       };
     };
 
-    const accessTokens = () =>
-      app.get<typeof AccessTokenModel>(getModelToken(AccessTokenModel));
-
     it('issues a new token pair', () =>
       managedTransaction(app, async () => {
         const { client, refreshToken } = await issueTokens();
@@ -300,7 +292,7 @@ describe('OAuth token endpoints (e2e)', () => {
       }));
 
     it('rotates: the used refresh token and its access token stop working', () =>
-      managedTransaction(app, async () => {
+      managedTransaction(app, async (em) => {
         const { client, user, refreshToken } = await issueTokens();
         await refreshGrant(client, refreshToken).expect(HttpStatus.CREATED);
 
@@ -308,30 +300,25 @@ describe('OAuth token endpoints (e2e)', () => {
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
         // only the new access token is left for the user
-        expect(
-          await accessTokens().count({ where: { user_id: user.id } }),
-        ).toEqual(1);
+        expect(await em.count(AccessTokenEntity, { user: user.id })).toEqual(1);
       }));
 
     // Regression: consumeToken gave the access token the refresh lifetime and vice versa
     it('gives the new tokens their own lifetimes', () =>
-      managedTransaction(app, async () => {
+      managedTransaction(app, async (em) => {
         const { client, user, refreshToken } = await issueTokens();
         await refreshGrant(client, refreshToken).expect(HttpStatus.CREATED);
 
-        const accessToken = await accessTokens().findOne({
-          where: { user_id: user.id },
+        em.clear();
+        const accessToken = await em.findOneOrFail(AccessTokenEntity, {
+          user: user.id,
         });
-        const newRefresh = await app
-          .get(RefreshTokenRepoService)
-          .refreshToken.findOne({
-            where: { access_token_id: accessToken!.id },
-          });
+        const newRefresh = await em.findOneOrFail(RefreshTokenEntity, {
+          accessToken: accessToken.id,
+        });
 
-        const accessLifetime =
-          new Date(accessToken!.expires_at!).getTime() - Date.now();
-        const refreshLifetime =
-          new Date(newRefresh!.expires_at!).getTime() - Date.now();
+        const accessLifetime = accessToken.expires_at!.getTime() - Date.now();
+        const refreshLifetime = newRefresh.expires_at!.getTime() - Date.now();
         expect(Math.round(accessLifetime / DAY)).toEqual(30);
         expect(Math.round(refreshLifetime / DAY)).toEqual(60);
       }));
@@ -351,9 +338,10 @@ describe('OAuth token endpoints (e2e)', () => {
       }));
 
     it('rejects a client revoked after the tokens were issued', () =>
-      managedTransaction(app, async () => {
+      managedTransaction(app, async (em) => {
         const { client, refreshToken } = await issueTokens();
-        await app.get(ClientRepository).revoke(client);
+        app.get(ClientRepository).revoke(client);
+        await em.flush();
 
         await refreshGrant(client, refreshToken).expect(
           HttpStatus.UNPROCESSABLE_ENTITY,

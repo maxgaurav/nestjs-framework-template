@@ -9,8 +9,8 @@ import {
   GrantTypeImplementation,
   GrantTypes,
 } from '../grant-type-implementation.js';
-import { ClientModel } from '../../../databases/models/oauth/client.model.js';
-import { UserModel } from '../../../databases/models/user.model.js';
+import { ClientEntity } from '../../../databases/entities/oauth/client.entity.js';
+import { UserEntity } from '../../../databases/entities/user.entity.js';
 import { AuthService } from '../../services/auth/auth.service.js';
 import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
@@ -35,7 +35,7 @@ export class ImplicitPasswordGrantType implements GrantTypeImplementation {
   })
   public async validate(
     payload: Required<AccessTokenDto>,
-  ): Promise<{ client: ClientModel; user: UserModel }> {
+  ): Promise<{ client: ClientEntity; user: UserEntity }> {
     const client = await this.clientRepo.findForIdAndSecret(
       payload.client_id as string,
       payload.client_secret as string,

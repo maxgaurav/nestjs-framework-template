@@ -5,19 +5,18 @@ import {
   NestInterceptor,
 } from '@nestjs/common';
 import { from, Observable, switchMap } from 'rxjs';
-import { AuthorizationChallengeModel } from '../../../databases/models/oauth/authorization-challenge.model.js';
+import { AuthorizationChallengeEntity } from '../../../databases/entities/oauth/authorization-challenge.entity.js';
 import { Request } from 'express';
 import { AuthService } from '../../services/auth/auth.service.js';
 import { map } from 'rxjs/operators';
-import { UserModel } from '../../../databases/models/user.model.js';
 
 @Injectable()
 export class MapUserToSessionInterceptor implements NestInterceptor {
   constructor(protected auth: AuthService) {}
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     return next.handle().pipe(
-      switchMap((result: AuthorizationChallengeModel) =>
-        from(result.$get('user') as Promise<UserModel>)
+      switchMap((result: AuthorizationChallengeEntity) =>
+        from(result.user.loadOrFail())
           .pipe(
             switchMap((user) =>
               this.auth.mapSessionWithUser(
