@@ -1,5 +1,5 @@
 import { QueryInterface, Sequelize } from 'sequelize';
-import { DataType } from 'sequelize-typescript';
+import { DataTypes as DataType } from 'sequelize';
 
 export default {
   up: async (queryInterface: QueryInterface, Sequelize: Sequelize) => {

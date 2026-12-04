@@ -1,5 +1,5 @@
 import type { QueryInterface } from 'sequelize';
-import { DataType } from 'sequelize-typescript';
+import { DataTypes as DataType } from 'sequelize';
 
 /**
  * OAuth hardening phase 02a: client secrets are stored as SHA-512 hex digests (128 characters),

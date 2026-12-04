@@ -41,12 +41,6 @@ import {
 } from '../src/environment/environment-types.interface.js';
 import { StorageErrorFilter } from '../src/helpers/filters/storage-error/storage-error.filter.js';
 import { StorageDisks } from '../src/file-management/storage-disks.js';
-import { registerPgTypeParsers } from '../src/helpers/pg-type-parsers/pg-type-parsers.js';
-import { registerSequelizeCls } from '../src/helpers/sequelize-namespace/sequelize-namespace.js';
-
-// Mirror the setup done in src/main.ts
-registerPgTypeParsers();
-registerSequelizeCls();
 
 /**
  * Throwaway RS512 key pair for this test process (4096 bits, the minimum the app accepts): tests

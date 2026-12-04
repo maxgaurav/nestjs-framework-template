@@ -9,11 +9,6 @@ import {
   STANDALONE_COMMANDS,
   StandaloneCommandsModule,
 } from './cli-commands/standalone-commands.module.js';
-import { registerPgTypeParsers } from './helpers/pg-type-parsers/pg-type-parsers.js';
-import { registerSequelizeCls } from './helpers/sequelize-namespace/sequelize-namespace.js';
-
-registerPgTypeParsers();
-registerSequelizeCls();
 
 const options = {
   // nest-commander's default only prints the error and exits 0; a failed command

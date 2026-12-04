@@ -2,11 +2,11 @@ import type { QueryInterface } from 'sequelize';
 
 // Rename `_queryInterface` to `queryInterface` once a step uses it: the underscore keeps the
 // empty stub compiling under noUnusedParameters. The runner also passes the Sequelize class
-// as a second argument; column types are available as `DataType` from 'sequelize-typescript'.
+// as a second argument; column types are `DataTypes` from 'sequelize'.
 export default {
   up: async (_queryInterface: QueryInterface) => {
     // await queryInterface.createTable('users', {
-    //   id: { type: DataType.BIGINT, primaryKey: true, autoIncrement: true },
+    //   id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
     // });
   },
 
