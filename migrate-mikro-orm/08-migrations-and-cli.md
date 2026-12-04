@@ -38,8 +38,9 @@ app's Sequelize setup. The other database commands move to MikroORM.
 - [ ] **Commands that use repositories** run inside a request context and a managed transaction
       (`RequestContext.create` + `createManaged`, or `@EnsureRequestContext()` on the service):
   - `seeder` (same seeder interface; seeders use repositories, no EntityManager passed around);
-  - `oauth:generate-client` (`ClientRepository`);
+  - `oauth:generate-client` and `oauth:client:update` (`ClientRepository`, OAuth phase 01);
   - `tinker` opens one context for the REPL session and exposes `em` and the repositories.
+- [ ] The two migrations added by OAuth phases 01 and 02a stay as they are, like the original six.
 - [ ] **Specs**: keep the migration command specs. They should now construct the standalone
       migrator instead of mocking the app connection. Add an integration test on a scratch database:
       `database:create → migration:run → status → rollback --till 2 → status → refresh →
