@@ -1,14 +1,14 @@
 import { vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
-import { ClientRepoService } from './client-repo.service.js';
-import { RandomByteGeneratorService } from '../../../../common/services/random-byte-generator/random-byte-generator.service.js';
-import { ClientModel } from '../../../../databases/models/oauth/client.model.js';
+import { ClientRepository } from './client.repository.js';
+import { RandomByteGeneratorService } from '../../common/services/random-byte-generator/random-byte-generator.service.js';
+import { ClientModel } from '../../databases/models/oauth/client.model.js';
 import { getModelToken } from '@nestjs/sequelize';
 import { Buffer } from 'buffer';
-import { GrantTypes } from '../../../grant-types/grant-type-implementation.js';
+import { GrantTypes } from '../../auth/grant-types/grant-type-implementation.js';
 
-describe('ClientRepoService', () => {
-  let service: ClientRepoService;
+describe('ClientRepository', () => {
+  let service: ClientRepository;
 
   const randomByeGenerator = {
     generateRandomByte: (value: any) => value,
@@ -22,7 +22,7 @@ describe('ClientRepoService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        ClientRepoService,
+        ClientRepository,
         {
           provide: RandomByteGeneratorService,
           useValue: randomByeGenerator,
@@ -34,7 +34,7 @@ describe('ClientRepoService', () => {
       ],
     }).compile();
 
-    service = module.get<ClientRepoService>(ClientRepoService);
+    service = module.get<ClientRepository>(ClientRepository);
   });
 
   it('should be defined', () => {

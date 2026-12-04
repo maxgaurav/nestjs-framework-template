@@ -12,7 +12,7 @@ import {
 import { ClientModel } from '../../../databases/models/oauth/client.model.js';
 import { UserModel } from '../../../databases/models/user.model.js';
 import { AuthService } from '../../services/auth/auth.service.js';
-import { ClientRepoService } from '../../services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
 
@@ -24,7 +24,7 @@ import { LoggingDecorator } from '../../../common/decorators/logging.decorator.j
 export class ImplicitPasswordGrantType implements GrantTypeImplementation {
   constructor(
     protected authService: AuthService,
-    protected clientRepo: ClientRepoService,
+    protected clientRepo: ClientRepository,
   ) {}
 
   @LoggingDecorator({

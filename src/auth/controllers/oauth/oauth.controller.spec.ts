@@ -10,7 +10,7 @@ import { AccessTokenModel } from '../../../databases/models/oauth/access-token.m
 import { RefreshTokenModel } from '../../../databases/models/oauth/refresh-token.model.js';
 import { ConfigService } from '@nestjs/config';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
-import { AuthorizationChallengeRepoService } from '../../services/authorization-challenge-repo/authorization-challenge-repo.service.js';
+import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 
 describe('OauthController', () => {
   let controller: OauthController;
@@ -59,7 +59,7 @@ describe('OauthController', () => {
           useValue: {},
         },
         {
-          provide: AuthorizationChallengeRepoService,
+          provide: AuthorizationChallengeRepository,
           useValue: {},
         },
       ],

@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { ClientModel } from '../../../../databases/models/oauth/client.model.js';
+import { ClientModel } from '../../databases/models/oauth/client.model.js';
 import { Transaction } from 'sequelize';
-import { RandomByteGeneratorService } from '../../../../common/services/random-byte-generator/random-byte-generator.service.js';
-import { GrantTypes } from '../../../grant-types/grant-type-implementation.js';
+import { RandomByteGeneratorService } from '../../common/services/random-byte-generator/random-byte-generator.service.js';
+import { GrantTypes } from '../../auth/grant-types/grant-type-implementation.js';
 
 @Injectable()
-export class ClientRepoService {
+export class ClientRepository {
   constructor(
     @InjectModel(ClientModel) public clientModel: typeof ClientModel,
     private randomByeGenerator: RandomByteGeneratorService,

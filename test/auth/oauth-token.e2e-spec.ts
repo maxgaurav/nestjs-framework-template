@@ -6,7 +6,7 @@ import { userFactory } from '../factories/user.factory.js';
 import { clientFactory } from '../factories/client.factory.js';
 import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
 import { UserModel } from '../../src/databases/models/user.model.js';
-import { ClientRepoService } from '../../src/auth/services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../src/repositories/client/client.repository.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
 import { getModelToken } from '@nestjs/sequelize';
 import { createHmac } from 'node:crypto';
@@ -60,7 +60,7 @@ describe('OAuth token endpoints (e2e)', () => {
     it('rejects a revoked client', () =>
       managedTransaction(app, async () => {
         const client = await clientFactory(app, GrantTypes.ImplicitPassword);
-        await app.get(ClientRepoService).revoke(client);
+        await app.get(ClientRepository).revoke(client);
         const user = await userFactory(app, { password });
 
         await passwordGrant(client, user).expect(
@@ -260,7 +260,7 @@ describe('OAuth token endpoints (e2e)', () => {
     it('rejects a client revoked after the tokens were issued', () =>
       managedTransaction(app, async () => {
         const { client, refreshToken } = await issueTokens();
-        await app.get(ClientRepoService).revoke(client);
+        await app.get(ClientRepository).revoke(client);
 
         await refreshGrant(client, refreshToken).expect(
           HttpStatus.UNPROCESSABLE_ENTITY,

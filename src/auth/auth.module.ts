@@ -7,12 +7,10 @@ import { JwtTokenManagerService } from './services/jwt-token-manager/jwt-token-m
 import { JwtModule } from '@nestjs/jwt';
 import { AccessTokenService } from './strategies/access-token/access-token.service.js';
 import { OauthController } from './controllers/oauth/oauth.controller.js';
-import { ClientRepoService } from './services/oauth/client-repo/client-repo.service.js';
 import { AccessTokenRepoService } from './services/oauth/access-token-repo/access-token-repo.service.js';
 import { RefreshTokenRepoService } from './services/oauth/refresh-token-repo/refresh-token-repo.service.js';
 import { AuthorizationLoginStrategy } from './strategies/authorization-login-strategy/authorization-login.strategy.js';
 import { AuthorizationRedirector } from './redirections/authorization/authorization.redirector.js';
-import { AuthorizationChallengeRepoService } from './services/authorization-challenge-repo/authorization-challenge-repo.service.js';
 import { ImplicitPasswordGrantType } from './grant-types/implicit-password/implicit-password.grant-type.js';
 import { ClientIdExistsValidator } from './validators/client-id-exists/client-id-exists.validator.js';
 import { ProofKeyExchangeGrantType } from './grant-types/proof-key-exchage/proof-key-exchange.grant-type.js';
@@ -36,12 +34,10 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     IntendManagerService,
     JwtTokenManagerService,
     AccessTokenService,
-    ClientRepoService,
     AccessTokenRepoService,
     RefreshTokenRepoService,
     AuthorizationLoginStrategy,
     AuthorizationRedirector,
-    AuthorizationChallengeRepoService,
     ImplicitPasswordGrantType,
     ClientIdExistsValidator,
     ProofKeyExchangeGrantType,
@@ -54,10 +50,8 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
   exports: [
     AuthService,
     HashEncryptService,
-    ClientRepoService,
     AccessTokenRepoService,
     RefreshTokenRepoService,
-    AuthorizationChallengeRepoService,
   ],
 })
 export class AuthModule {}

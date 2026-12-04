@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AuthorizationController } from './authorization.controller.js';
 import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
-import { AuthorizationChallengeRepoService } from '../../services/authorization-challenge-repo/authorization-challenge-repo.service.js';
+import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { AuthorizationDto } from '../../dtos/authorization.dto.js';
@@ -33,7 +33,7 @@ describe('AuthorizationController', () => {
           useValue: {},
         },
         {
-          provide: AuthorizationChallengeRepoService,
+          provide: AuthorizationChallengeRepository,
           useValue: {
             createWithPkceCodeChallenge: () => Promise.resolve(true),
             createForAuthorizationCode: () => Promise.resolve(true),
@@ -74,7 +74,7 @@ describe('AuthorizationController', () => {
     authorization.id = Math.random().toString(32).substring(7);
     const transaction = undefined;
 
-    const repo = module.get(AuthorizationChallengeRepoService);
+    const repo = module.get(AuthorizationChallengeRepository);
     const createChallengeSpy = vi
       .spyOn(repo, 'createWithPkceCodeChallenge')
       .mockReturnValue(Promise.resolve(authorization));
@@ -109,7 +109,7 @@ describe('AuthorizationController', () => {
     authorization.id = Math.random().toString(32).substring(7);
     const transaction = undefined;
 
-    const repo = module.get(AuthorizationChallengeRepoService);
+    const repo = module.get(AuthorizationChallengeRepository);
     const createChallengeSpy = vi
       .spyOn(repo, 'createForAuthorizationCode')
       .mockReturnValue(Promise.resolve(authorization));

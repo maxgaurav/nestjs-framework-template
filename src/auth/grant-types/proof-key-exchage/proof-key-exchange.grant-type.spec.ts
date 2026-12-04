@@ -2,21 +2,21 @@ import { UnprocessableEntityException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { ProofKeyExchangeGrantType } from './proof-key-exchange.grant-type.js';
 import { Test, TestingModule } from '@nestjs/testing';
-import { AuthorizationChallengeRepoService } from '../../services/authorization-challenge-repo/authorization-challenge-repo.service.js';
+import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 
 describe('ProofKeyExchangeGrantType', () => {
   let service: ProofKeyExchangeGrantType;
 
-  const authorizationRepo: AuthorizationChallengeRepoService = {
+  const authorizationRepo: AuthorizationChallengeRepository = {
     verifyChallenge: () => Promise.resolve(false),
-  } as unknown as AuthorizationChallengeRepoService;
+  } as unknown as AuthorizationChallengeRepository;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProofKeyExchangeGrantType,
         {
-          provide: AuthorizationChallengeRepoService,
+          provide: AuthorizationChallengeRepository,
           useValue: authorizationRepo,
         },
       ],
