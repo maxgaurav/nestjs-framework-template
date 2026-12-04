@@ -7,6 +7,14 @@ Nothing reads or writes through MikroORM yet.
 
 ## Tasks
 
+- [ ] **Check the OAuth stage is done:** `oauth-hardening-plan/` phases 01, 02a, 10 and 03 are on
+      `master` (README "Order with the OAuth hardening plan"). Do not start otherwise.
+- [ ] **Rebase** `feature/migrate-mikro-orm` onto `master`.
+- [ ] **Refresh the baseline** (phase 01 ran before the OAuth stage): re-run the checks in
+      `baseline.md` and regenerate `baseline-routes.txt`, `baseline-openapi.json` and
+      `baseline-schema.sql` (phase 03's parity check compares against it). Record the new commit and
+      results in `baseline.md`, keeping the old results below for reference, and update the README
+      inventory table.
 - [ ] **Install** `@mikro-orm/core`, `@mikro-orm/postgresql`, `@mikro-orm/decorators` (`^7.2`)
       and `@mikro-orm/nestjs` (`^7.1`). No `@mikro-orm/migrations`: umzug stays (decision 9). Approve any install scripts
       in `allowScripts`. Run `npm ls pg` and dedupe to one copy (README risk table).
