@@ -1,17 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { RunMigrationService } from '../run-migration/run-migration.service.js';
-import { InjectConnection } from '@nestjs/sequelize';
-import { Sequelize } from 'sequelize';
+import { MigratorFactoryService } from '../../services/migrator-factory/migrator-factory.service.js';
 
 @Injectable()
 export class RefreshMigrationService {
   constructor(
-    private runMigrationCommand: RunMigrationService,
-    @InjectConnection() private connection: Sequelize,
+    private readonly runMigrationCommand: RunMigrationService,
+    private readonly migratorFactory: MigratorFactoryService,
   ) {}
+
   public async refreshMigrations() {
-    await this.connection.getQueryInterface().dropAllTables();
-    await this.connection.getQueryInterface().dropAllEnums();
+    const queryInterface = this.migratorFactory
+      .connection()
+      .getQueryInterface();
+    await queryInterface.dropAllTables();
+    await queryInterface.dropAllEnums();
     await this.runMigrationCommand.runMigration();
   }
 }

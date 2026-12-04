@@ -4,8 +4,10 @@ import { MakeMigrationService } from './commands/make-migration/make-migration.s
 import { RunMigrationService } from './commands/run-migration/run-migration.service.js';
 import { RollbackMigrationService } from './commands/rollback-migration/rollback-migration.service.js';
 import { RefreshMigrationService } from './commands/refresh-migration/refresh-migration.service.js';
-import { DropDatabaseService } from './commands/drop-database/drop-database.service.js';
-import { CreateDatabaseService } from './commands/create-database/create-database.service.js';
+import { DatabaseAdminService } from './services/database-admin/database-admin.service.js';
+import { DatabaseConfigService } from '../databases/services/database-config/database-config.service.js';
+import { MigrationCheckCommand } from './commands/migration-check/migration-check.command.js';
+import { MigrationCheckService } from './commands/migration-check/migration-check.service.js';
 import { GenerateOauthKeysService } from './commands/oauth/generate-private-keys/generate-oauth-keys.service.js';
 import { GenerateClientService } from './commands/oauth/generate-client/generate-client.service.js';
 import { SeederService } from './commands/seeder/seeder.service.js';
@@ -43,8 +45,12 @@ import { CommonModule } from '../common/common.module.js';
     RunMigrationService,
     RollbackMigrationService,
     RefreshMigrationService,
-    DropDatabaseService,
-    CreateDatabaseService,
+    // database:create / database:drop are listed here for --help; they run through
+    // DatabaseCommandsModule (cli.ts)
+    DatabaseConfigService,
+    DatabaseAdminService,
+    MigrationCheckService,
+    MigrationCheckCommand,
     GenerateOauthKeysService,
     GenerateClientService,
     UpdateClientService,

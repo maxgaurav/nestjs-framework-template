@@ -15,7 +15,7 @@
 - `npm run start:dev` — compile in watch mode and restart `dist/main.js`; `npm run start:prod`
 - `npm run lint` — oxlint **and** `prettier --check` (formatting fails lint, as with the old ESLint + Prettier plugin); `npm run lint:fix` — oxlint autofix + Prettier write; `npm run lint:code` — oxlint only
 - `npm test` — unit (`src/**/*.spec.ts`); `npm run test:e2e` — e2e (`test/**/*.e2e-spec.ts`, needs PostgreSQL); `npm run test:all`
-- `npm run app:command -- <command>` — run a CLI command straight from `src` (see "Migrations & CLI"); `npm run tinker` — REPL with every provider, also from `src`. Neither builds nor touches `dist/`, so a running `dist/main.js` is unaffected.
+- `npm run app:command -- <command>` — run a CLI command straight from `src` (see "Migrations & CLI"); `npm run tinker` — REPL with every provider (`get(UserRepository)`) and `em`, also from `src`. Tinker uses the global EntityManager: `em.flush()` writes, `em.clear()` reads fresh. Neither builds nor touches `dist/`, so a running `dist/main.js` is unaffected.
 - `scripts/register-ts.mjs` is the ts-node replacement behind them: a Node module hook that compiles `.ts` in memory with oxc (legacy decorators + `design:*` metadata) and maps `./x.js` imports to `./x.ts`. Transpile only: it does not type-check.
 - Fresh checkout: copy `.env.example` to `.env`, then `app:generate-secret`, `oauth:generate-keys`, `database:create`, `migration:run`
 
@@ -261,6 +261,9 @@ API controllers must not return raw unshaped models to clients.
   - `migration:rollback` — roll back
   - `migration:refresh` — drop schema objects and re-run
   - `migration:status` — list every migration as `up`, `pending` or `missing` (recorded in `SequelizeMeta`, file gone); read-only
+  - `migration:check` — exit 1 and print the SQL when the migrated database does not match the entities (a migration is missing); read-only. Tables no entity maps are not reported.
+- Migrations are the only Sequelize code: `MigratorFactoryService` opens its own model-free Sequelize connection (primary only) and closes it when the command ends.
+- `database:create` / `database:drop` run on the `postgres` maintenance database without booting the app (`DatabaseCommandsModule`, config only); `database:create` is a no-op when the database exists, `database:drop` fails while other sessions are connected.
 
 - `app:generate-secret` — generate `APP_SECRET` into the env file. Works without an existing secret (runs outside the app config). `--show` prints one without writing; replacing an existing secret needs `--force` and logs out all sessions, breaks values encrypted with it and invalidates derived signed links.
 - Also prefer CLI for create/drop database, seeders, oauth helpers, `route:list` — see that folder for `@Command` names rather than inventing scripts.
@@ -271,7 +274,8 @@ API controllers must not return raw unshaped models to clients.
   - `<name>.command.ts` — a thin `@Command({ name, arguments, description })` class extending `CommandRunner`; positional args arrive in `run(params)`, flags via `@Option({ flags })` parser methods (parse/validate types there, e.g. numbers).
   - `<name>.service.ts` — the logic, so it stays testable without the CLI.
 - **Register both** in `src/cli-commands/cli-commands.module.ts` `providers` (file alone is not enough).
-- `src/cli.ts` runs commands through `HttpCommandFactory` (full HTTP app, not a bare application context) so commands such as `route:list` can use HTTP infrastructure. A failing command exits with code 1.
+- `src/cli.ts` runs commands through `HttpCommandFactory` (full HTTP app, not a bare application context) so commands such as `route:list` can use HTTP infrastructure. Exceptions: `STANDALONE_COMMANDS` (no config: secret and key generation) and `DATABASE_COMMANDS` (config only). A failing command exits with code 1.
+- Commands that use repositories run their work in `TransactionProviderService.createManaged(...)` (the CLI has no request context). Seeders get one managed transaction each from `SeederService`.
 - Seeders: extend the seeder base under `src/cli-commands/seeders/`, wire into seeder maps / `SeederService` inputs.
 
 ## Environment / config

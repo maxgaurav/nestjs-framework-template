@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { Seeder, SeederConstruct } from '../../seeders/seeder.js';
+import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 
 export interface ToSeedActions {
   all: boolean;
@@ -17,6 +18,7 @@ export class SeederService {
   constructor(
     private readonly moduleRef: ModuleRef,
     private readonly log: Logger,
+    private readonly transactions: TransactionProviderService,
   ) {}
 
   static SeedMaps: SeederConstruct[] = [];
@@ -26,7 +28,9 @@ export class SeederService {
     for (const seeder of SeederService.SeedMaps) {
       this.log.log(`Seeding for ${seeder.name}`, 'Seeder');
       const seederInstance = this.moduleRef.get<Seeder>(seeder);
-      await seederInstance.seed();
+      // One managed transaction per seeder: it uses repositories, and its writes are flushed and
+      // committed together (or not at all)
+      await this.transactions.createManaged(() => seederInstance.seed());
       this.log.log(`Seeding completed for ${seeder.name}`, 'Seeder');
     }
   }

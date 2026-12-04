@@ -1,10 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectConnection } from '@nestjs/sequelize';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { QueryInterface, Sequelize } from 'sequelize';
+import { Options, QueryInterface, Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug } from 'umzug';
 import { ConnectionNames } from '../../../databases/connection-names.js';
 import { DatabaseConnectionConfig } from '../../../environment/environment-types.interface.js';
@@ -53,6 +52,24 @@ const loadMigration = async (
 };
 
 /**
+ * Options for the migrator's own Sequelize instance: the primary only (migrations never go to a
+ * replica), no models, a small pool
+ */
+export const migrationConnectionOptions = (
+  config: DatabaseConnectionConfig,
+): Options => ({
+  dialect: 'postgres',
+  host: config.host,
+  port: config.port,
+  username: config.user,
+  password: config.password,
+  database: config.dbName,
+  timezone: config.timezone,
+  pool: { min: 0, max: 2 },
+  logging: false,
+});
+
+/**
  * An umzug migrator over the migrations in `directory`, recorded in `SequelizeMeta`.
  * Migrations are ES modules: `export default { up, down }`.
  */
@@ -81,28 +98,38 @@ export const buildMigrator = (
   });
 
 /**
- * Builds the umzug migrator shared by migration:run / rollback / refresh.
+ * Builds the umzug migrator shared by the migration commands, on a Sequelize instance of its own:
+ * migrations are the only Sequelize code in the app (decision 9 of the MikroORM migration).
  */
 @Injectable()
-export class MigratorFactoryService {
+export class MigratorFactoryService implements OnModuleDestroy {
+  private sequelize: Sequelize | undefined;
+
   constructor(
     private readonly logger: Logger,
     private readonly config: ConfigService,
-    @InjectConnection() private readonly connection: Sequelize,
   ) {}
+
+  /**
+   * The migrator's connection, opened on first use and closed with the application
+   */
+  public connection(): Sequelize {
+    this.sequelize ??= this.openConnection();
+    return this.sequelize;
+  }
 
   public create(
     connectionName: ConnectionNames = ConnectionNames.DefaultConnection,
   ): Umzug<QueryInterface> {
-    const { migrationDirectory } =
-      this.config.getOrThrow<Record<ConnectionNames, DatabaseConnectionConfig>>(
-        'databases',
-      )[connectionName];
-
     return buildMigrator(
-      this.connection,
-      migrationDirectory,
-      this.logger as never,
+      this.connection(),
+      this.connectionConfig(connectionName).migrationDirectory,
+      {
+        info: (message: unknown) => this.logger.log(message, 'Migrator'),
+        warn: (message: unknown) => this.logger.warn(message, 'Migrator'),
+        error: (message: unknown) => this.logger.error(message, 'Migrator'),
+        debug: (message: unknown) => this.logger.debug(message, 'Migrator'),
+      },
     );
   }
 
@@ -111,6 +138,32 @@ export class MigratorFactoryService {
    * (umzug's executed() leaves those out)
    */
   public executedNames(): Promise<string[]> {
-    return new SequelizeStorage({ sequelize: this.connection }).executed();
+    return new SequelizeStorage({ sequelize: this.connection() }).executed();
+  }
+
+  public async onModuleDestroy(): Promise<void> {
+    await this.sequelize?.close();
+    this.sequelize = undefined;
+  }
+
+  private openConnection(): Sequelize {
+    const config = this.connectionConfig(ConnectionNames.DefaultConnection);
+    return new Sequelize({
+      ...migrationConnectionOptions(config),
+      ...(config.debug
+        ? {
+            logging: (sql: string) => this.logger.debug(sql, 'Migrator'),
+            logQueryParameters: true,
+          }
+        : {}),
+    });
+  }
+
+  private connectionConfig(
+    connectionName: ConnectionNames,
+  ): DatabaseConnectionConfig {
+    return this.config.getOrThrow<
+      Record<ConnectionNames, DatabaseConnectionConfig>
+    >('databases')[connectionName];
   }
 }

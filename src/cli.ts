@@ -2,6 +2,10 @@ import { CommandFactory } from 'nest-commander';
 import { AppModule } from './app.module.js';
 import { HttpCommandFactory } from './cli-commands/http-command-factory/http-command.factory.js';
 import {
+  DATABASE_COMMANDS,
+  DatabaseCommandsModule,
+} from './cli-commands/database-commands.module.js';
+import {
   STANDALONE_COMMANDS,
   StandaloneCommandsModule,
 } from './cli-commands/standalone-commands.module.js';
@@ -20,11 +24,17 @@ const options = {
   },
 };
 
-// Commands that create the configuration itself (APP_SECRET) cannot boot the app
 const command = process.argv[2] ?? '';
 const run = STANDALONE_COMMANDS.includes(command)
-  ? CommandFactory.run(StandaloneCommandsModule, options)
-  : HttpCommandFactory.runHttp(AppModule, options);
+  ? // They create the configuration itself (APP_SECRET, JWT keys): no app, no config
+    CommandFactory.run(StandaloneCommandsModule, options)
+  : DATABASE_COMMANDS.includes(command)
+    ? // The database may not exist yet: config only, no app
+      CommandFactory.run(DatabaseCommandsModule, {
+        ...options,
+        logger: ['log', 'warn', 'error'],
+      })
+    : HttpCommandFactory.runHttp(AppModule, options);
 
 run
   // Open handles (DB pool, cluster messaging) would keep the process alive
