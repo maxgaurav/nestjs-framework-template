@@ -8,12 +8,16 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { IsBoolean, IsEmail, IsOptional } from 'class-validator';
+import { OnEvent } from '@nestjs/event-emitter';
+import { MikroORM } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { AppModule } from '../../src/app.module.js';
 import { TransactionInterceptor } from '../../src/transaction-manager/interceptors/transaction/transaction.interceptor.js';
 import { TransactionProviderService } from '../../src/transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import { EventRegisterCallbackService } from '../../src/common/services/event-register-callback/event-register-callback.service.js';
 import { UserEntity } from '../../src/databases/entities/user.entity.js';
+import { SystemEvents } from '../../src/system-events/system-events.js';
+import { UserCreatedEvent } from '../../src/user/events/user-created.event.js';
 
 /**
  * Test-only state: records which after-commit callbacks fired.
@@ -21,6 +25,31 @@ import { UserEntity } from '../../src/databases/entities/user.entity.js';
 @Injectable()
 export class TransactionProbeState {
   public committedEmails: string[] = [];
+  /** `user.created` events received, and whether the row was committed when each arrived */
+  public createdUsers: { email: string; committed: boolean }[] = [];
+}
+
+/**
+ * Records `user.created` events (emitted by the app's UserSubscriber)
+ */
+@Injectable()
+export class UserCreatedRecorder {
+  constructor(
+    private readonly orm: MikroORM,
+    private readonly state: TransactionProbeState,
+  ) {}
+
+  @OnEvent(SystemEvents.UserCreated)
+  public async record(event: UserCreatedEvent): Promise<void> {
+    // A fork is outside every transaction: it sees the row only once it is committed
+    const committed = await this.orm.em
+      .fork()
+      .findOne(UserEntity, { id: event.userId });
+    this.state.createdUsers.push({
+      email: event.email,
+      committed: committed !== null,
+    });
+  }
 }
 
 class CreateProbeUserDto {
@@ -107,6 +136,6 @@ export class TransactionProbeController {
 @Module({
   imports: [AppModule],
   controllers: [TransactionProbeController],
-  providers: [TransactionProbeState],
+  providers: [TransactionProbeState, UserCreatedRecorder],
 })
 export class TransactionProbeModule {}

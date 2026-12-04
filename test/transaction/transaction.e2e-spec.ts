@@ -30,7 +30,9 @@ describe('E2E transaction setup', () => {
 
   beforeEach(() => {
     state.committedEmails = [];
+    state.createdUsers = [];
   });
+  const createdEvents = () => state.createdUsers.map((event) => event.email);
 
   afterAll(async () => {
     await app.close();
@@ -86,6 +88,7 @@ describe('E2E transaction setup', () => {
       em.clear();
       expect(await em.findOne(UserEntity, { email: created })).not.toBeNull();
       expect(state.committedEmails).toEqual([created]);
+      expect(createdEvents()).toEqual([created]);
     });
 
     expect(await committedUser(created)).toBeNull();
@@ -108,6 +111,8 @@ describe('E2E transaction setup', () => {
       expect(await em.findOne(UserEntity, { email: failed })).toBeNull();
       expect(await em.findOne(UserEntity, { email: existing })).not.toBeNull();
       expect(state.committedEmails).toEqual([]);
+      // The test's own user was flushed outside any request scope; the request emitted nothing
+      expect(createdEvents()).not.toContain(failed);
     });
   });
 
@@ -124,6 +129,7 @@ describe('E2E transaction setup', () => {
       // When the handler returned, only the nested scope had committed
       expect(response.body.committedBeforeResponse).toEqual([nested]);
       expect(state.committedEmails).toEqual([nested, outer]);
+      expect(createdEvents()).toEqual([nested, outer]);
 
       em.clear();
       expect(await em.findOne(UserEntity, { email: outer })).not.toBeNull();
@@ -147,6 +153,7 @@ describe('E2E transaction setup', () => {
       expect(await em.findOne(UserEntity, { email: outer })).not.toBeNull();
       expect(await em.findOne(UserEntity, { email: nested })).toBeNull();
       expect(state.committedEmails).toEqual([outer]);
+      expect(createdEvents()).toEqual([outer]);
     });
   });
 
@@ -160,6 +167,8 @@ describe('E2E transaction setup', () => {
 
       expect(await committedUser(created)).not.toBeNull();
       expect(state.committedEmails).toEqual([created]);
+      // The listener ran after the commit: the row was visible outside the transaction
+      expect(state.createdUsers).toEqual([{ email: created, committed: true }]);
     } finally {
       await app
         .get(MikroORM)

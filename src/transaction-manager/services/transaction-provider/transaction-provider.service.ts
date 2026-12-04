@@ -33,7 +33,14 @@ export class TransactionProviderService {
 
     const scope: ManagedScope = { afterCommit: [] };
     const result = await this.em.transactional(
-      (em) => runInManagedScope(scope, () => callback(em)),
+      (em) =>
+        runInManagedScope(scope, async () => {
+          const value = await callback(em);
+          // Flush inside the scope: subscribers that queue after-commit work during the flush
+          // must queue it on this scope (em.transactional would flush after leaving it)
+          await em.flush();
+          return value;
+        }),
       options,
     );
 
