@@ -76,9 +76,9 @@ export class MakeMigrationService {
     return umzug.create({
       name: `${prefix}-${name}.ts`,
       prefix: 'NONE',
-      // Always write TypeScript sources, even when the CLI runs from dist/
+      // Always write TypeScript sources, even if the CLI runs from a built dist/cli.js
       folder: connectionConfig.migrationSourceDirectory,
-      // The CLI runs from dist/; the new source file is only picked up after the next build
+      // From src (app:command) the new file is picked up at once; from dist/ only after a build
       skipVerify: true,
     });
   }
