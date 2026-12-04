@@ -3,8 +3,6 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { PassportStrategy } from '@nestjs/passport';
-import { Strategy } from 'passport-custom';
 import type { Request } from 'express';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
 import { validateOrReject } from 'class-validator';
@@ -28,14 +26,13 @@ const GrantTypeMappings: Record<GrantTypes, GrantTypeImplementationInstance> = {
   [GrantTypes.RefreshToken]: RefreshTokenGrantType,
 };
 
+/**
+ * Resolves what a token request (`POST /oauth/token`) grants: validates the body and hands it to
+ * the grant type. Called by LoginAccessTokenGuard.
+ */
 @Injectable()
-export class AccessTokenService extends PassportStrategy(
-  Strategy,
-  'accessToken',
-) {
-  constructor(protected readonly moduleRef: ModuleRef) {
-    super();
-  }
+export class TokenRequestService {
+  constructor(protected readonly moduleRef: ModuleRef) {}
 
   /**
    * Main validation action

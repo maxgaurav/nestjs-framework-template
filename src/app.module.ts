@@ -19,7 +19,6 @@ import { ViewEngineModule } from './view-engine/view-engine.module.js';
 import { SessionManagerModule } from './session-manager/session-manager.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UserModule } from './user/user.module.js';
-import { PassportModule } from '@nestjs/passport';
 import { MethodChangeMiddleware } from './helpers/middlewares/method-change/method-change.middleware.js';
 import { ModelBootstrapModule } from './databases/model-bootstrap/model-bootstrap.module.js';
 import { FileManagementModule } from './file-management/file-management.module.js';
@@ -31,9 +30,6 @@ import { RepositoriesModule } from './repositories/repositories.module.js';
 
 @Module({
   imports: [
-    PassportModule.register({
-      session: true,
-    }),
     ClsModule.forRoot({
       global: true,
       middleware: {

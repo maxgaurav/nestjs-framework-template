@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { AccessTokenService } from './access-token.service.js';
-import { AuthService } from '../../services/auth/auth.service.js';
+import { TokenRequestService } from './token-request.service.js';
+import { AuthService } from '../auth/auth.service.js';
 import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { Request } from 'express';
 import { NotFoundException } from '@nestjs/common';
@@ -13,8 +13,8 @@ class FailureClass {
   constructor(public content: any) {}
 }
 
-describe('AccessTokenService', () => {
-  let service: AccessTokenService;
+describe('TokenRequestService', () => {
+  let service: TokenRequestService;
 
   const authService: AuthService = {
     validateForPassword: (value: any) => value,
@@ -26,7 +26,7 @@ describe('AccessTokenService', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        AccessTokenService,
+        TokenRequestService,
         {
           provide: AuthService,
           useValue: authService,
@@ -38,7 +38,7 @@ describe('AccessTokenService', () => {
       ],
     }).compile();
 
-    service = module.get<AccessTokenService>(AccessTokenService);
+    service = module.get<TokenRequestService>(TokenRequestService);
   });
 
   it('should be defined', () => {
