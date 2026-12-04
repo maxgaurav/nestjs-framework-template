@@ -27,7 +27,7 @@ nvm use                                        # Node 26
 npm ci
 cp .env.example .env                           # then set the DB_* values
 npm run app:command -- app:generate-secret     # APP_SECRET (required at boot)
-npm run app:command -- oauth:generate-keys     # RS256 key pair for bearer tokens (required at boot)
+npm run app:command -- oauth:generate-keys     # RS512 key pair (4096-bit RSA) for bearer tokens (required at boot)
 npm run app:command -- database:create
 npm run app:command -- migration:run
 npm run start:dev
@@ -58,6 +58,28 @@ only its hash is stored.
 > to this template and will be removed. Create `pkce` (or `authorization-code`) clients for new
 > apps; sign-in methods added to the authorization page (SSO, passkeys, MFA) never apply to it.
 
+### Rotating the token signing keys
+
+Bearer tokens are RS512, signed with a 4096-bit RSA key; each token names its key (`kid`).
+
+1. `npm run app:command -- oauth:generate-keys --rotate`: a new pair replaces the current one, and
+   the old public key is kept in `storage/previous-public-key.pem`.
+2. Restart (or deploy) the app. New tokens use the new key; tokens signed with the old one keep
+   working.
+3. Once those tokens no longer matter (they expired, or signing in again is acceptable), run
+   `npm run app:command -- oauth:keys:drop-previous` and restart. Tokens with no expiry
+   (`expirationTime*` set to `null`) depend on the old key until it is dropped.
+
+One rotation at a time: `--rotate` refuses while a previous key is still kept.
+
+### Password hashing and rate limits
+
+Passwords are hashed with argon2id (`node:crypto`). `ARGON2_MEMORY_KIB`, `ARGON2_PASSES` and
+`ARGON2_PARALLELISM` default to RFC 9106's 64 MiB / 3 / 4, and the app refuses to boot below
+19 MiB / 2 passes. `PASSWORD_HASH_CONCURRENCY` caps hashes computed at once per process.
+Sign-in endpoints are rate limited with `RATE_LIMIT_*` (`<requests>/<seconds>`, see
+`.env.example`).
+
 ## Scripts
 
 | Script                                  | What it does                                                     |
@@ -81,7 +103,8 @@ Run with `npm run app:command -- <command>`; `--help` lists them all.
 | Command                                                                 | Purpose                                                                                                                |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `app:generate-secret [--show] [--force]`                                | Generate `APP_SECRET` into the env file. Replacing one logs out every session and invalidates values encrypted with it |
-| `oauth:generate-keys [--force]`                                         | Generate the RS256 key pair in `storage/`. Replacing it invalidates every issued token                                 |
+| `oauth:generate-keys [--rotate \| --force]`                             | Generate the RS512 key pair (4096-bit) in `storage/`. `--rotate` keeps issued tokens valid; `--force` invalidates them |
+| `oauth:keys:drop-previous`                                              | Delete the public key kept by `--rotate`; tokens it signed stop working after a restart                                |
 | `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public` |
 | `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--rotate-secret`                        |
 | `database:create` / `database:drop`                                     | Create or drop the configured database                                                                                 |

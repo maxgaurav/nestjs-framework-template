@@ -1,6 +1,6 @@
 # 10 — Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM
 
-**Status: in progress** (AES-256-GCM, argon2id and other hashes done; RSA and docs open). Runs **before** the MikroORM migration, right after phase 02a (README,
+**Status: done.** Runs **before** the MikroORM migration, right after phase 02a (README,
 order). It only needs phase 02a (hashed client secrets).
 
 Goal: stronger algorithms everywhere the server signs, hashes or encrypts, without logging everyone
@@ -24,19 +24,19 @@ being detected.
 
 ### RSA 4096 and RS512
 
-- [ ] `oauth:generate-keys`: `modulusLength: 4096`.
-- [ ] `oauth:generate-keys --rotate`: move the current pair to `storage/previous-private-key.pem` /
+- [x] `oauth:generate-keys`: `modulusLength: 4096`.
+- [x] `oauth:generate-keys --rotate`: move the current pair to `storage/previous-private-key.pem` /
       `previous-public-key.pem`, then generate a new pair. `--force` keeps its meaning (replace
       without keeping the old key).
-- [ ] New `oauth:keys:drop-previous`: delete the previous pair; tokens it signed stop working.
-- [ ] `JwtTokenManagerService` / signing: sign with `RS512` and a `kid` header (base64url SHA-256
+- [x] New `oauth:keys:drop-previous`: delete the previous pair; tokens it signed stop working.
+- [x] `JwtTokenManagerService` / signing: sign with `RS512` and a `kid` header (base64url SHA-256
       thumbprint of the public key).
-- [ ] Verification picks the key by `kid` (no `kid` = previous key): the current key accepts only
+- [x] Verification picks the key by `kid` (no `kid` = previous key): the current key accepts only
       `RS512`; the previous key accepts only the algorithm it was used with (`RS256` for the
       existing 2048-bit key). Never `none`, never HMAC.
-- [ ] Boot fails if the current public key is under 4096 bits **in production**, with the command
+- [x] Boot fails if the current public key is under 4096 bits **in production**, with the command
       to fix it; logs a warning otherwise.
-- [ ] README: key rotation steps (rotate → wait for tokens to expire or accept re-login → drop
+- [x] README: key rotation steps (rotate → wait for tokens to expire or accept re-login → drop
       previous). Note that `NULL`-lifetime tokens keep the previous key needed until it is dropped.
 
 ### argon2id for passwords
@@ -70,10 +70,10 @@ being detected.
 - [x] `decrypt`: only `v2.` values; a wrong tag or format throws, and callers map it to the same
       422 as today (`AuthorizationLoginStrategy.decryptToken`).
 - [x] Put an issue time in the authorization form token and refuse tokens older than 30 minutes.
-- [x] Keep the old CTR decryption as `decryptLegacyCtr()`, marked `@deprecated`, for projects built
+- [x] ~~Keep the old CTR decryption as `decryptLegacyCtr()`, marked `@deprecated`, for projects built
       on the template that stored values encrypted with it, so they can re-encrypt. The template
       itself does not call it. `APP_ENCRYPT_HEX_KEY` is read only by that method; document its
-      removal.
+      removal.~~ Dropped: the template is a starting point for new projects (see Outcome).
 - [x] Deploy note: login pages open during the deploy fail once and the user restarts sign-in
       (the form token format changes).
 
@@ -86,17 +86,17 @@ being detected.
 
 ### Docs
 
-- [ ] AGENTS.md "Security / cryptography" notes: argon2id from `node:crypto` for passwords, never
+- [x] AGENTS.md "Security / cryptography" notes: argon2id from `node:crypto` for passwords, never
       bcrypt for new code; AES-256-GCM with a random IV, never a fixed IV or CTR; RS512 with 4096-bit
       keys; derive keys with HKDF, never a fixed salt.
-- [ ] README: `oauth:generate-keys --rotate`, `oauth:keys:drop-previous`, the argon2 config
+- [x] README: `oauth:generate-keys --rotate`, `oauth:keys:drop-previous`, the argon2 config
       variables.
 
 ## Tests
 
-- [ ] e2e: issued tokens have `alg: RS512` and a `kid`; a token signed with the previous RS256 key
+- [x] e2e: issued tokens have `alg: RS512` and a `kid`; a token signed with the previous RS256 key
       still works after `--rotate`; after `drop-previous` it is refused.
-- [ ] e2e: tokens with `alg: none`, `HS256` (signed with the public key) or `RS256` under the current
+- [x] e2e: tokens with `alg: none`, `HS256` (signed with the public key) or `RS256` under the current
       key are refused.
 - [x] e2e: a user with a bcrypt hash signs in, and the stored hash is now `$argon2id$`; a wrong
       password does not rehash.
@@ -186,31 +186,49 @@ improvising.
 - Deploy note: signed links issued before the deploy stop working (they are short-lived).
 - Checks: signed-file and upload e2e suites pass (11 tests).
 
-### Not done yet: RSA 4096 / RS512 and the docs section
+### Part 4: RSA 4096 / RS512, docs, legacy removal (2026-12-04, committed)
 
-Stopped at the end of the session on 2026-12-04 (time limit), before starting the RSA tasks. Notes
-for the next run:
+Done with the rule the user set on 2026-12-04: **treat the template as a new project**, with no
+compatibility paths for existing deployments unless asked for (the `password` grant is the
+explicit exception). So this part differs from the plan:
 
-- **Where:** tokens are signed in `AccessTokenRepoService` / `RefreshTokenRepoService`
-  (`jwtService.signAsync(Buffer)`) and verified in `AuthService` (two `jwtService.verifyAsync`
-  calls). `JwtTokenManagerService` gives `@nestjs/jwt` one static key pair and `RS256`.
-- **Approach:** a small service owns both sides. Signing: `signAsync(payload, { privateKey,
-  algorithm: 'RS512', keyid })`. Verification: decode the header, pick the key by `kid`, then
-  `verifyAsync(token, { publicKey, algorithms: [that key's algorithm] })`. `@nestjs/jwt`'s
-  `verifyOptions.algorithms` is static, so the per-key algorithm has to be passed per call.
-- **`kid` rule:** a `kid` matching the current key → RS512 only; matching the previous key → RS512
-  only. **No `kid`** → the previous key with RS256 only (tokens from before this phase). The plan
-  says the current key never accepts RS256, so **deploying without `--rotate` logs everyone out**
-  (no-`kid` tokens have no previous key). The README rotation steps must say: run `--rotate` before
-  deploying.
-- **Boot check "in production":** the app has no environment flag (`SystemConfig` has `debug`
-  only). Decide between `NODE_ENV === 'production'` (read in a config loader) and `!debug` before
-  implementing. `!debug` would stop a developer's app if their `.env` has `APP_DEBUG=false` and the
-  old 2048-bit key.
-- **Tests:** `basicE2eSetup` overrides the JWT options with a throwaway 2048-bit RS256 pair. The new
-  service must take its keys from an injectable source that the e2e setup can override (current
-  4096-bit pair plus an optional previous RS256 pair), so the rotation tests run without touching
-  `storage/`. A 4096-bit key takes about 1 s to generate: generate it once per test process.
-- **CLI:** `GenerateOauthKeysService` writes into `process.cwd()/storage`; `--rotate` renames the
-  current pair to `previous-*.pem` first; `oauth:keys:drop-previous` deletes it. The existing spec
-  shows how the service is tested.
+- **No RS256 / no-`kid` path.** Verification accepts RS512 only. A key named by the token's `kid`
+  is used when it is the previous key; otherwise the current key. There is no "previous key with
+  its own algorithm" rule because no RS256 tokens need to survive.
+- **4096 bits are required everywhere, not only in production.** The app has no production flag,
+  and a new project generates 4096-bit keys from the start. The boot error names the fix
+  (`--force` for the current key, `oauth:keys:drop-previous` for the previous one).
+- **`decryptLegacyCtr` and `APP_ENCRYPT_HEX_KEY` are removed** (part 1 had kept them).
+- Only the previous **public** key is kept on rotation (verification needs nothing else), in
+  `storage/previous-public-key.pem`.
+
+What changed:
+
+- `jwtOptionsForKeys` (`src/auth/services/jwt-token-manager/jwt-key-set.ts`): the only place that
+  sets keys and algorithms. Signs RS512 with `kid` = RFC 7638 JWK thumbprint; verifies RS512 only
+  through `secretOrKeyProvider` (previous key when the `kid` names it, current key otherwise).
+  `JwtTokenManagerService` reads the three files and calls it; `basicE2eSetup` calls it with a
+  throwaway 4096-bit pair.
+- `oauth:generate-keys`: 4096-bit; `--rotate` copies the current public key to
+  `previous-public-key.pem` first, refuses when one is already kept or when the current key is
+  under 4096 bits, and refuses together with `--force`.
+- `oauth:keys:drop-previous` (new, standalone like `oauth:generate-keys`, so it runs when a bad
+  previous key stops the app from booting).
+- README: key rotation steps, argon2 and rate-limit variables, CLI table. AGENTS.md: bearer token
+  and key derivation rules, the e2e key pair.
+
+Tests:
+
+- Unit (`jwt-key-set.spec.ts`, real `JwtService` and keys): RS512 + thumbprint `kid`; a previous
+  key's tokens verify after rotation and stop after it is dropped; new tokens use the new key;
+  `alg: none`, HS256 signed with the public key, RS256 under the current key, and a token naming
+  the previous `kid` but signed by another key are refused; keys under 4096 bits refused.
+  `JwtTokenManagerService` spec: reads `previous-public-key.pem`, refuses a 2048-bit key at boot.
+  Key generation spec: 4096 bits, rotation, one rotation at a time, drop, small-key refusal.
+- e2e: issued access and refresh tokens are RS512 with a `kid`; the HS256 forgery regression still
+  passes.
+- Checked by hand against `storage/`: the app refused the old 2048-bit dev key with the fix in the
+  message; `--rotate` refused to keep it; `--force` replaced it; the app booted; `--rotate` kept
+  the previous public key; the app booted with it; `drop-previous` removed it (and says so when
+  there is nothing to drop).
+- Checks: build, typecheck, lint pass; `npm test` 339 passed; `npm run test:e2e` 96 passed.

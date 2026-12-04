@@ -3,6 +3,7 @@ import { JwtModuleOptions, JwtOptionsFactory } from '@nestjs/jwt';
 import { promises as fsPromises } from 'fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
+import { jwtOptionsForKeys } from './jwt-key-set.js';
 
 export class JwtKeysMissingError extends Error {
   constructor(file: string) {
@@ -13,19 +14,19 @@ export class JwtKeysMissingError extends Error {
 }
 
 /**
- * Bearer tokens are RS256: signed with storage/private-key.pem, verified with
- * storage/public-key.pem, and only RS256 is accepted on verification (no algorithm confusion,
- * no unsigned tokens). Missing or empty keys stop the app at boot.
+ * Bearer tokens are RS512 with a `kid`: signed with storage/private-key.pem, verified with
+ * storage/public-key.pem, or storage/previous-public-key.pem (kept by `oauth:generate-keys
+ * --rotate`) for tokens that name it. Only RS512 is accepted on verification. Missing, empty or
+ * smaller than 4096-bit keys stop the app at boot (`jwtOptionsForKeys`).
  */
 @Injectable()
 export class JwtTokenManagerService implements JwtOptionsFactory {
   async createJwtOptions(): Promise<JwtModuleOptions> {
-    return {
+    return jwtOptionsForKeys({
       publicKey: await this.publicKey(),
       privateKey: await this.privateKey(),
-      signOptions: { algorithm: 'RS256' },
-      verifyOptions: { algorithms: ['RS256'] },
-    };
+      previousPublicKey: await this.previousPublicKey(),
+    });
   }
 
   /**
@@ -40,15 +41,9 @@ export class JwtTokenManagerService implements JwtOptionsFactory {
    * Reads a key file; fails with a clear message when it is missing or empty
    */
   public async readKey(fileName: string): Promise<Buffer> {
-    const filePath = this.keyPath(fileName);
-    let content: Buffer;
-    try {
-      content = await fsPromises.readFile(filePath);
-    } catch {
-      throw new JwtKeysMissingError(filePath);
-    }
-    if (content.toString('utf8').trim().length === 0) {
-      throw new JwtKeysMissingError(filePath);
+    const content = await this.readOptionalKey(fileName);
+    if (content === null) {
+      throw new JwtKeysMissingError(this.keyPath(fileName));
     }
     return content;
   }
@@ -59,5 +54,19 @@ export class JwtTokenManagerService implements JwtOptionsFactory {
 
   public privateKey(): Promise<Buffer> {
     return this.readKey('private-key.pem');
+  }
+
+  /** Only present between `oauth:generate-keys --rotate` and `oauth:keys:drop-previous` */
+  public previousPublicKey(): Promise<Buffer | null> {
+    return this.readOptionalKey('previous-public-key.pem');
+  }
+
+  private async readOptionalKey(fileName: string): Promise<Buffer | null> {
+    try {
+      const content = await fsPromises.readFile(this.keyPath(fileName));
+      return content.toString('utf8').trim().length > 0 ? content : null;
+    } catch {
+      return null;
+    }
   }
 }

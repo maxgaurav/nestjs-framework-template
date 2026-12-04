@@ -206,9 +206,9 @@ describe('OAuth token endpoints (e2e)', () => {
     const decodeHeader = (token: string) =>
       JSON.parse(
         Buffer.from(token.split('.')[0] ?? '', 'base64url').toString(),
-      ) as { alg: string };
+      ) as { alg: string; kid?: string };
 
-    it('issues RS256 access and refresh tokens', () =>
+    it('issues RS512 access and refresh tokens with a kid', () =>
       managedTransaction(app, async () => {
         const client = await clientFactory(app, GrantTypes.ImplicitPassword);
         const user = await userFactory(app, { password });
@@ -216,12 +216,14 @@ describe('OAuth token endpoints (e2e)', () => {
           HttpStatus.CREATED,
         );
 
-        expect(decodeHeader(response.body.access_token as string).alg).toEqual(
-          'RS256',
-        );
-        expect(decodeHeader(response.body.refresh_token as string).alg).toEqual(
-          'RS256',
-        );
+        for (const token of [
+          response.body.access_token as string,
+          response.body.refresh_token as string,
+        ]) {
+          expect(decodeHeader(token)).toEqual(
+            expect.objectContaining({ alg: 'RS512', kid: expect.any(String) }),
+          );
+        }
       }));
 
     // Regression: tokens were signed HS256 with the (empty) private key file as the secret, so

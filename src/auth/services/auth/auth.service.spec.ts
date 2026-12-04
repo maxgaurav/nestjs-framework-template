@@ -18,7 +18,7 @@ describe('AuthService', () => {
   const configService: ConfigService = {
     getOrThrow: (key: string) =>
       ({
-        system: { secret: 'app-secret', encryptHexKey: '9a3821cd5152199f' },
+        system: { secret: 'app-secret' },
         // Cheap argon2id parameters: these tests check behaviour, not cost
         passwordHashing: {
           memoryKiB: 1024,
@@ -75,7 +75,7 @@ describe('AuthService', () => {
 
     service = module.get<AuthService>(AuthService);
     hashService = module.get<HashEncryptService>(HashEncryptService);
-    await hashService.onApplicationBootstrap();
+    hashService.onApplicationBootstrap();
   });
 
   it('should be defined', () => {
