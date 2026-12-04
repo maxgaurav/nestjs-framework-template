@@ -41,9 +41,47 @@ export const listMigrationFiles = (directory: string): MigrationFile[] =>
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
+const loadMigration = async (
+  path: string,
+): Promise<{ up: MigrationStep; down?: MigrationStep }> => {
+  const migration = (await import(pathToFileURL(path).href)) as MigrationModule;
+  const steps = migration.default ?? migration;
+  if (!steps.up) {
+    throw new Error(`Migration ${path} does not export an up step`);
+  }
+  return { up: steps.up, down: steps.down };
+};
+
+/**
+ * An umzug migrator over the migrations in `directory`, recorded in `SequelizeMeta`.
+ * Migrations are ES modules: `export default { up, down }`.
+ */
+export const buildMigrator = (
+  sequelize: Sequelize,
+  directory: string,
+  logger?: Pick<Console, 'info' | 'warn' | 'error' | 'debug'>,
+): Umzug<QueryInterface> =>
+  new Umzug({
+    migrations: listMigrationFiles(directory).map(({ name, path }) => ({
+      name,
+      path,
+      up: async ({ context }) =>
+        (await loadMigration(path)).up(context, Sequelize),
+      down: async ({ context }) => {
+        const { down } = await loadMigration(path);
+        if (!down) {
+          throw new Error(`Migration ${name} has no down step`);
+        }
+        return down(context, Sequelize);
+      },
+    })),
+    context: sequelize.getQueryInterface(),
+    storage: new SequelizeStorage({ sequelize }),
+    logger,
+  });
+
 /**
  * Builds the umzug migrator shared by migration:run / rollback / refresh.
- * Migrations are ES modules: `export default { up, down }`.
  */
 @Injectable()
 export class MigratorFactoryService {
@@ -61,26 +99,11 @@ export class MigratorFactoryService {
         'databases',
       )[connectionName];
 
-    return new Umzug({
-      migrations: listMigrationFiles(migrationDirectory).map(
-        ({ name, path }) => ({
-          name,
-          path,
-          up: async ({ context }) =>
-            (await this.load(path)).up(context, Sequelize),
-          down: async ({ context }) => {
-            const { down } = await this.load(path);
-            if (!down) {
-              throw new Error(`Migration ${name} has no down step`);
-            }
-            return down(context, Sequelize);
-          },
-        }),
-      ),
-      context: this.connection.getQueryInterface(),
-      storage: new SequelizeStorage({ sequelize: this.connection }),
-      logger: this.logger as never,
-    });
+    return buildMigrator(
+      this.connection,
+      migrationDirectory,
+      this.logger as never,
+    );
   }
 
   /**
@@ -89,18 +112,5 @@ export class MigratorFactoryService {
    */
   public executedNames(): Promise<string[]> {
     return new SequelizeStorage({ sequelize: this.connection }).executed();
-  }
-
-  private async load(
-    path: string,
-  ): Promise<{ up: MigrationStep; down?: MigrationStep }> {
-    const migration = (await import(
-      pathToFileURL(path).href
-    )) as MigrationModule;
-    const steps = migration.default ?? migration;
-    if (!steps.up) {
-      throw new Error(`Migration ${path} does not export an up step`);
-    }
-    return { up: steps.up, down: steps.down };
   }
 }
