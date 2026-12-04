@@ -35,6 +35,9 @@ the entity class:
   | `auth/services/authorization-challenge-repo/…` | `repositories/authorization-challenge/authorization-challenge.repository.ts` |
   | `repositories/user/user.repository.ts` | same path, ported |
 
+  `ClientRepository` and `AuthorizationChallengeRepository` are already at their target paths (OAuth
+  phase 01): port them, do not move them again.
+
   Register all of them in `RepositoriesModule` and **export** them. Remove them from `AuthModule`
   providers.
 - [ ] **Non-persistence logic leaves the repositories**: `createBearerToken` (JWT signing) and

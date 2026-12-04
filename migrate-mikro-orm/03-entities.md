@@ -37,14 +37,16 @@ create. The Sequelize models stay in use until phase 05.
 
 - [ ] `TimestampedEntity`, `BaseEntity`.
 - [ ] `UserEntity` (`email` unique, `password` nullable and hidden).
-- [ ] `ClientEntity`: uuid PK with DB default `uuid_generate_v4()` (`defaultRaw`), `name`, `secret`,
-      `is_revoked` (default false), `grant_type` typed as `GrantTypes`.
+- [ ] `ClientEntity`: uuid PK with DB default `uuid_generate_v4()` (`defaultRaw`), `name`, `secret`
+      (nullable, a SHA-512 hash), `is_revoked` (default false), `grant_type` typed as `GrantTypes`,
+      `is_public` (default false), `redirect_uris` and `scopes` (`text[]`, default `{}`; map with
+      `ArrayType` / `columnType: 'text[]'` and confirm the generated schema matches).
 - [ ] `AccessTokenEntity`: string PK, `client` (`ManyToOne`), `user` (nullable `ManyToOne`),
-      `expires_at` nullable. Match the current `user_id` column type exactly (the model says
-      `INTEGER.UNSIGNED`; check the migration).
+      `expires_at` nullable, `scopes` (`text[]`, default `{}`). Match the current `user_id` column
+      type exactly (the model says `INTEGER.UNSIGNED`; check the migration).
 - [ ] `RefreshTokenEntity`: string PK, `accessToken` → `access_token_id`, `expires_at` nullable.
 - [ ] `AuthorizationChallengeEntity`: uuid PK with DB default, `user`, `client`, `challenge`,
-      `algorithm`.
+      `algorithm`, `redirect_uri`, `expires_at` (nullable), `scopes` (`text[]`, default `{}`).
 - [ ] Inverse collections (`OneToMany`) only where code needs them. None are needed today.
 - [ ] Register all five in `default-connection-entities.ts`.
 - [ ] **Parity check**, a test-support script or e2e spec:

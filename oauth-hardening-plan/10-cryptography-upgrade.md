@@ -1,0 +1,132 @@
+# 10 — Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM
+
+**Status: not started.** Runs **before** the MikroORM migration, right after phase 02a (README,
+order). It only needs phase 02a (hashed client secrets).
+
+Goal: stronger algorithms everywhere the server signs, hashes or encrypts, without logging everyone
+out at once.
+
+| Where | Today | After |
+| ----- | ----- | ----- |
+| Bearer token signing (`JwtTokenManagerService`, `oauth:generate-keys`) | RSA 2048, `RS256` | **RSA 4096, `RS512`**, `kid` header, previous key kept for verification |
+| Password hashing (`HashEncryptService.createHash` / `checkHash`) | bcrypt, cost 10 (native `bcrypt` package, truncates at 72 bytes) | **argon2id** from `node:crypto` (no dependency), RFC 9106 parameters; bcrypt hashes upgraded on next sign-in |
+| Encryption (`HashEncryptService.encrypt` / `decrypt`) | **AES-256-CTR with a fixed IV** (`APP_ENCRYPT_HEX_KEY`, default `1bce5155bf46c13c`), key from scrypt with the fixed salt `'salt'`, no integrity check | **AES-256-GCM**, random 96-bit IV per message, 128-bit tag, key from HKDF-SHA-512 over `APP_SECRET` |
+| Client secrets (phase 02a) | – | SHA-512, constant-time compare |
+| Storage signing key (`src/environment/configs/storage.ts`) | SHA-256 over `APP_SECRET` | HKDF-SHA-512; HMAC algorithm raised if `@nestjs/storage` allows it |
+| PKCE | `S256` (spec) and legacy `sha512` | **Unchanged**: `S256` is fixed by RFC 7636 |
+
+Why the encryption change matters: the login form carries the authorization request encrypted with
+it (`token`). With CTR, a fixed IV and no integrity check, two tokens leak information about each
+other, and flipping bits in a token changes what it decrypts to (for example `redirect_url`) without
+being detected.
+
+## Tasks
+
+### RSA 4096 and RS512
+
+- [ ] `oauth:generate-keys`: `modulusLength: 4096`.
+- [ ] `oauth:generate-keys --rotate`: move the current pair to `storage/previous-private-key.pem` /
+      `previous-public-key.pem`, then generate a new pair. `--force` keeps its meaning (replace
+      without keeping the old key).
+- [ ] New `oauth:keys:drop-previous`: delete the previous pair; tokens it signed stop working.
+- [ ] `JwtTokenManagerService` / signing: sign with `RS512` and a `kid` header (base64url SHA-256
+      thumbprint of the public key).
+- [ ] Verification picks the key by `kid` (no `kid` = previous key): the current key accepts only
+      `RS512`; the previous key accepts only the algorithm it was used with (`RS256` for the
+      existing 2048-bit key). Never `none`, never HMAC.
+- [ ] Boot fails if the current public key is under 4096 bits **in production**, with the command
+      to fix it; logs a warning otherwise.
+- [ ] README: key rotation steps (rotate → wait for tokens to expire or accept re-login → drop
+      previous). Note that `NULL`-lifetime tokens keep the previous key needed until it is dropped.
+
+### argon2id for passwords
+
+- [ ] `PasswordHasherService` (or inside `HashEncryptService`, matching the repo pattern) using
+      `crypto.argon2('argon2id', …)` from `node:crypto` (available in Node 26; checked 2026-12-04:
+      64 MiB / t=3 / p=4 takes about 60 ms).
+- [ ] Parameters from a config loader (`src/environment/configs/`), defaults = RFC 9106 second
+      recommended option: memory 64 MiB, passes 3, parallelism 4, 16-byte random salt, 32-byte tag.
+      Enforce minimums (OWASP: 19 MiB, t=2) at boot. Tests may use lower values through an explicit
+      test-only setting in `test/e2e-env.ts`; the minimums apply everywhere else.
+- [ ] Store the standard PHC string: `$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>` (unpadded
+      base64). Small encoder/decoder with unit tests; compare with `crypto.timingSafeEqual`.
+- [ ] `checkHash`: `$argon2id$` → argon2 verify; `$2a$` / `$2b$` / `$2y$` → bcrypt verify.
+- [ ] **Upgrade on sign-in:** when a password checks out and the hash is bcrypt, or argon2 with
+      weaker parameters than the config, rehash with the current parameters and save it through
+      `UserRepository` (`AuthService.validateForPassword`).
+- [ ] **Limit concurrent hashing** per process (a small semaphore, default 4), so a burst of sign-ins
+      cannot take 64 MiB each without bound. Works with the phase 02a rate limits.
+- [ ] Seeders and `userFactory` hash with argon2id.
+- [ ] **Removing bcrypt later:** document the check (`SELECT count(*) FROM users WHERE password LIKE
+      '$2%'` = 0 in every deployment, or force a password reset for the rest), then uninstall
+      `bcrypt` / `@types/bcrypt` and its `allowScripts` entry. Not part of this phase.
+
+### AES-256-GCM for encryption
+
+- [ ] `encrypt`: random 12-byte IV per call, AES-256-GCM, 16-byte tag; output
+      `v2.<base64url(iv | tag | ciphertext)>`.
+- [ ] Key: HKDF-SHA-512 over `APP_SECRET` with a fixed salt and `info = 'hash-encrypt:v2'`
+      (`crypto.hkdf`), derived once at boot.
+- [ ] `decrypt`: only `v2.` values; a wrong tag or format throws, and callers map it to the same
+      422 as today (`AuthorizationLoginStrategy.decryptToken`).
+- [ ] Put an issue time in the authorization form token and refuse tokens older than 30 minutes.
+- [ ] Keep the old CTR decryption as `decryptLegacyCtr()`, marked `@deprecated`, for projects built
+      on the template that stored values encrypted with it, so they can re-encrypt. The template
+      itself does not call it. `APP_ENCRYPT_HEX_KEY` is read only by that method; document its
+      removal.
+- [ ] Deploy note: login pages open during the deploy fail once and the user restarts sign-in
+      (the form token format changes).
+
+### Other hashes
+
+- [ ] Client secrets: SHA-512 (phase 02a uses it already; check).
+- [ ] Storage signing key: derive with HKDF-SHA-512 instead of SHA-256. Check which HMAC
+      `@nestjs/storage` signs links with and raise it to SHA-512 if it is an option. Existing signed
+      links stop working after deploy (they are short-lived); note it.
+
+### Docs
+
+- [ ] AGENTS.md "Security / cryptography" notes: argon2id from `node:crypto` for passwords, never
+      bcrypt for new code; AES-256-GCM with a random IV, never a fixed IV or CTR; RS512 with 4096-bit
+      keys; derive keys with HKDF, never a fixed salt.
+- [ ] README: `oauth:generate-keys --rotate`, `oauth:keys:drop-previous`, the argon2 config
+      variables.
+
+## Tests
+
+- [ ] e2e: issued tokens have `alg: RS512` and a `kid`; a token signed with the previous RS256 key
+      still works after `--rotate`; after `drop-previous` it is refused.
+- [ ] e2e: tokens with `alg: none`, `HS256` (signed with the public key) or `RS256` under the current
+      key are refused.
+- [ ] e2e: a user with a bcrypt hash signs in, and the stored hash is now `$argon2id$`; a wrong
+      password does not rehash.
+- [ ] e2e: a tampered authorization form token (one flipped byte) → 422, no redirect; a token older
+      than 30 minutes → 422.
+- [ ] Unit: PHC encode/decode round trip; parameter minimums enforced; GCM round trip and tamper
+      detection; HKDF key derivation is stable for one secret.
+
+## Check
+
+- `npm run build`, `npm run typecheck`, `npm run lint` pass.
+- `npm test` and `npm run test:e2e` pass.
+- `npm run app:command -- oauth:generate-keys --rotate` then the app boots and verifies old tokens.
+
+## Prompt
+
+```text
+Read oauth-hardening-plan/README.md and oauth-hardening-plan/10-cryptography-upgrade.md, and follow
+AGENTS.md. Phases 01 and 02a are done. Implement phase 10 as written: RSA 4096 with RS512 and kid, key
+rotation keeping the previous key for verification only with its own algorithm; argon2id from
+node:crypto with RFC 9106 parameters from config, PHC strings, bcrypt hashes upgraded on sign-in,
+and a concurrency limit; AES-256-GCM with a random IV and an HKDF-SHA-512 key, a 30-minute limit on
+the authorization form token, and the deprecated decryptLegacyCtr for derived projects; SHA-512 /
+HKDF for the remaining hashes. Write the tampered-form-token e2e test first and confirm it fails
+before the change. Add every listed test. Do not uninstall bcrypt. Run build, typecheck, lint, unit
+and e2e tests, and the key rotation check. Tick the checkboxes, write the Outcome section, and stop
+without committing. If a task turns out wrong or impossible, stop and explain instead of
+improvising.
+```
+
+## Outcome
+
+_Not run yet._

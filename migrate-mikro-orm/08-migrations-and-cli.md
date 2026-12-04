@@ -16,9 +16,10 @@ Goal: migrations run on MikroORM's migrator, with the same command names and opt
 
 ## Tasks
 
-- [ ] **Rewrite the six migrations** as SQL migrations that create the same schema (UUID extension,
-      users, oauth clients, access tokens, refresh tokens, authorization challenges), each with a
-      `down`. Check against `baseline-schema.sql`: a fresh `migration:run` then `pg_dump --schema-only`
+- [ ] **Rewrite the eight migrations** as SQL migrations that create the same schema (UUID extension,
+      users, oauth clients, access tokens, refresh tokens, authorization challenges, plus OAuth
+      hardening 01 (redirect URIs, code expiry, `scopes`) and 02a (client secrets hashed in place,
+      irreversible `down`)), each with a `down`. Check against `baseline-schema.sql`: a fresh `migration:run` then `pg_dump --schema-only`
       must match, apart from the migrations table.
 - [ ] **`MigratorFactoryService` → `MigratorService`** on `orm.migrator` (names confirmed in phase 01).
       Keep `listMigrationFiles` semantics, and keep reading executed names straight from the table so
