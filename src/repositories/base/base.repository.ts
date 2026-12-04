@@ -7,7 +7,13 @@ import type {
   Primary,
   RequiredEntityData,
 } from '@mikro-orm/core';
-import type { EntityManager } from '@mikro-orm/postgresql';
+import type { EntityManager, QueryBuilder } from '@mikro-orm/postgresql';
+import {
+  type Page,
+  type PageRequest,
+  pageWindow,
+  toPage,
+} from '../../databases/query/pagination.js';
 
 /**
  * Persistence for one entity on the context EntityManager (the request's, or the managed
@@ -55,6 +61,22 @@ export abstract class BaseRepository<T extends object> {
   }
 
   /**
+   * One page of the matching entities and the total count (`findAndCount`). Give an `orderBy`:
+   * without one the page contents are not stable.
+   */
+  public async paginate<P extends string = never>(
+    where: FilterQuery<T>,
+    request: PageRequest,
+    options: Omit<FindOptions<T, P>, 'limit' | 'offset'> = {},
+  ) {
+    const [items, total] = await this.em.findAndCount(this.entity, where, {
+      ...options,
+      ...pageWindow(request),
+    });
+    return toPage(items, total, request);
+  }
+
+  /**
    * Whether a row matches, reading only its primary key
    */
   public async exists(where: FilterQuery<T>): Promise<boolean> {
@@ -94,3 +116,18 @@ export abstract class BaseRepository<T extends object> {
     return this.em.flush();
   }
 }
+
+/**
+ * One page of a QueryBuilder search, for queries `find` cannot express (joins, raw conditions)
+ */
+export const paginateQuery = async <T extends object>(
+  qb: QueryBuilder<T>,
+  request: PageRequest,
+): Promise<Page<T>> => {
+  const { limit, offset } = pageWindow(request);
+  const [items, total] = await qb
+    .limit(limit)
+    .offset(offset)
+    .getResultAndCount();
+  return toPage(items as T[], total, request);
+};
