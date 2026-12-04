@@ -14,7 +14,7 @@ import {
  *
  * Errors are not caught: `MailError.permanent` tells callers whether retrying is pointless.
  * To send only after a DB commit, send from a listener scheduled through
- * `EventRegisterCallbackService.registerEventCallBacks(callback, transaction)`.
+ * `EventRegisterCallbackService.registerEventCallBacks(callback)` inside the managed transaction.
  */
 @Injectable()
 export class MailService {

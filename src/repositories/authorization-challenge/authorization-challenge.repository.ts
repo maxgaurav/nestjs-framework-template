@@ -106,13 +106,13 @@ export class AuthorizationChallengeRepository {
     code: string,
   ): Promise<AuthorizationChallengeModel | null> {
     return this.transactionProvider.createManaged<AuthorizationChallengeModel | null>(
-      async (transaction) => {
+      async () => {
         // Unknown or already used (consumed) codes are an invalid grant, not an error
         const challengeRecord = await this.authorizationChallengeModel.findByPk(
           code,
-          { transaction, include: [UserModel, ClientModel] },
+          { include: [UserModel, ClientModel] },
         );
-        await challengeRecord?.destroy({ transaction });
+        await challengeRecord?.destroy();
         // An expired code is burned like a used one, and answers the same
         return challengeRecord && !this.isExpired(challengeRecord)
           ? challengeRecord

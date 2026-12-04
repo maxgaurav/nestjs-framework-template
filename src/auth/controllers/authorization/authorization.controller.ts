@@ -25,8 +25,6 @@ import { AuthorizationGuard } from '../../guards/authorization/authorization.gua
 import { RedirectRouteInterceptor } from '../../../common/interceptors/redirect-route/redirect-route.interceptor.js';
 import { TransactionInterceptor } from '../../../transaction-manager/interceptors/transaction/transaction.interceptor.js';
 import { UserModel } from '../../../databases/models/user.model.js';
-import { ReqTransaction } from '../../../transaction-manager/decorators/transaction.decorator.js';
-import { Transaction } from 'sequelize';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
 import { AuthorizationCompletionService } from '../../services/authorization-completion/authorization-completion.service.js';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -162,12 +160,10 @@ export class AuthorizationController {
       authorization: AuthorizationDto;
     },
     @SessionDecorator() session: Session & Partial<SessionData>,
-    @ReqTransaction() transaction?: Transaction,
   ): Promise<AuthorizationChallengeModel> {
     const challenge = await this.authorizationCompletion.complete(
       user,
       authorization,
-      transaction,
     );
     // The request is done: a code is issued for it
     session.authorizationRequest = undefined;

@@ -1,26 +1,26 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Transaction } from 'sequelize';
 import { CallbackExecutioner } from '../../../interfaces/transaction-callback.interface.js';
+import { currentManagedScope } from '../../../transaction-manager/managed-scope.js';
 
 @Injectable()
 export class EventRegisterCallbackService {
   private readonly logger = new Logger(EventRegisterCallbackService.name);
 
   /**
-   * Runs `callback` after `transaction` commits, or **immediately** when there is no
-   * transaction.
+   * Runs `callback` after the current managed transaction scope commits, or **immediately**
+   * outside one. A scope that rolls back drops it.
    *
-   * The returned executioner gives access to the outcome: without a transaction it returns the
-   * callback's result (a promise); with one it resolves at once, because a rolled-back
-   * transaction never runs the callback and awaiting it would hang. Callers do not need to
-   * invoke it for the callback to run.
+   * The returned executioner gives access to the outcome: outside a scope it returns the
+   * callback's result (a promise); inside one it resolves at once, because a rolled-back scope
+   * never runs the callback and awaiting it would hang. Callers do not need to invoke it for the
+   * callback to run. Failures are logged, never unhandled.
    */
   public registerEventCallBacks<T = unknown>(
     callback: () => Promise<void | T> | void | T,
-    transaction?: Transaction,
   ): CallbackExecutioner<T> {
-    if (transaction) {
-      transaction.afterCommit(async () => {
+    const scope = currentManagedScope();
+    if (scope) {
+      scope.afterCommit.push(async () => {
         try {
           await callback();
         } catch (error) {

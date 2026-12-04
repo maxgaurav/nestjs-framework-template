@@ -85,8 +85,6 @@ describe('OauthController', () => {
     const user: UserModel = { id: 1 } as any;
     const client: ClientModel = { id: 'client' } as any;
     const authContent = { user, client };
-    const transaction = undefined;
-
     const accessToken: AccessTokenModel = { id: 'token' } as any;
     const refreshToken: RefreshTokenModel = { id: 'token' } as any;
 
@@ -113,24 +111,15 @@ describe('OauthController', () => {
       .spyOn(controller, 'refreshTokenExpiration')
       .mockReturnValue(null);
 
-    expect(await controller.token(authContent, transaction)).toEqual({
+    expect(await controller.token(authContent)).toEqual({
       type: 'Bearer',
       expires_at: null,
       access_token: 'accessBearer',
       refresh_token: 'refreshBearer',
     });
 
-    expect(createAccessTokenSpy).toHaveBeenCalledWith(
-      client,
-      user,
-      null,
-      transaction,
-    );
-    expect(createRefreshTokenSpy).toHaveBeenCalledWith(
-      accessToken,
-      null,
-      transaction,
-    );
+    expect(createAccessTokenSpy).toHaveBeenCalledWith(client, user, null);
+    expect(createRefreshTokenSpy).toHaveBeenCalledWith(accessToken, null);
     expect(createAccessTokenBearerSpy).toHaveBeenCalledWith(accessToken);
     expect(createRefreshTokenBearerSpy).toHaveBeenCalledWith(refreshToken);
     expect(getAccessDateSpy).toHaveBeenCalled();

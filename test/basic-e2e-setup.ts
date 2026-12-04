@@ -1,9 +1,6 @@
 import {
-  CallHandler,
-  ExecutionContext,
   HttpStatus,
   INestApplication,
-  NestInterceptor,
   Type,
   UnprocessableEntityException,
   ValidationError,
@@ -25,7 +22,8 @@ import type { JwtModuleOptions } from '@nestjs/jwt';
 import { useContainer } from 'class-validator';
 import helmet from 'helmet';
 import request from 'supertest';
-import { Observable } from 'rxjs';
+import { MikroORM, RequestContext, TransactionContext } from '@mikro-orm/core';
+import type { EntityManager } from '@mikro-orm/postgresql';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from '../src/app.module.js';
 import { JwtTokenManagerService } from '../src/auth/services/jwt-token-manager/jwt-token-manager.service.js';
@@ -65,8 +63,7 @@ const testJwtKeys = generateKeyPairSync('rsa', {
 });
 
 /**
- * Marker error used to force a managed Sequelize transaction to roll back
- * after a successful test callback.
+ * Marker error used to force the test transaction to roll back after a successful test callback
  */
 class TestingTransactionRollbackError extends Error {
   constructor() {
@@ -76,23 +73,26 @@ class TestingTransactionRollbackError extends Error {
 }
 
 /**
- * Active parent transaction for the current {@link managedTransaction} scope.
- * Read by the CLS request middleware and {@link TestingTransactionInterceptor}.
+ * The transaction of the running {@link managedTransaction}, read by the request middleware
  */
-let activeTestingTransaction: Transaction | null = null;
+let activeTestTransaction: {
+  em: EntityManager;
+  /** Legacy: Sequelize joins through cls-hooked until phase 05 of the MikroORM migration */
+  sequelize: Transaction | null;
+} | null = null;
 
 /**
- * Runs every request inside the active test transaction (if any), so all queries of
- * the request — guards, validators, repositories, listeners — join it through
- * cls-hooked and see the data the test created.
+ * Runs every request inside the active test transaction (if any), so all queries of the request
+ * (guards, validators, repositories, listeners) join it and see the data the test created. The
+ * request's own `TransactionInterceptor` scope becomes a savepoint in it.
  */
 const testingTransactionMiddleware = (
   req: Request,
   res: Response,
   next: NextFunction,
 ): void => {
-  const transaction = activeTestingTransaction;
-  if (!transaction) {
+  const test = activeTestTransaction;
+  if (!test) {
     next();
     return;
   }
@@ -100,32 +100,13 @@ const testingTransactionMiddleware = (
   sequelizeNamespace.bindEmitter(req);
   sequelizeNamespace.bindEmitter(res);
   sequelizeNamespace.run(() => {
-    sequelizeNamespace.set('transaction', transaction);
-    next();
+    sequelizeNamespace.set('transaction', test.sequelize);
+    // TransactionContext, not RequestContext: RequestContext.create() forks the EntityManager,
+    // and a fork leaves the transaction. Context resolution prefers the transaction context, so
+    // the app's RequestContextMiddleware needs no test-specific logic.
+    TransactionContext.create(test.em, next);
   });
 };
-
-/**
- * Sets the active test parent transaction on {@link TransactionProviderService}
- * for each request, so route-level `TransactionInterceptor` creates a nested
- * child transaction (savepoint) while the rest of the app flow stays unchanged.
- */
-export class TestingTransactionInterceptor implements NestInterceptor {
-  constructor(
-    private readonly transactionProvider: TransactionProviderService,
-  ) {}
-
-  intercept(
-    _context: ExecutionContext,
-    next: CallHandler,
-  ): Observable<unknown> {
-    if (activeTestingTransaction) {
-      this.transactionProvider.setParentTransaction(activeTestingTransaction);
-    }
-
-    return next.handle();
-  }
-}
 
 /**
  * Hook for overriding the testing module
@@ -220,7 +201,6 @@ export async function basicE2eSetup(
   app.enableVersioning({ type: VersioningType.URI, prefix: 'api/v' });
 
   app.useGlobalInterceptors(
-    new TestingTransactionInterceptor(app.get(TransactionProviderService)),
     app.get(NotFoundConverterInterceptor),
     app.get(SessionMapPreviousUrlInterceptor),
     app.get(SetupIntendInterceptor),
@@ -248,36 +228,45 @@ export async function basicE2eSetup(
 }
 
 /**
- * Runs `callback` inside a managed Sequelize transaction that always rolls
- * back (success or failure), for transactional e2e tests.
+ * Runs `callback` inside a managed transaction that always rolls back (success or failure), for
+ * transactional e2e tests.
  *
  * While the callback runs:
- * - direct model/repository calls join the transaction through cls-hooked;
- * - supertest requests run inside it too (see the request middleware), and
- *   route-level `TransactionInterceptor` opens a nested child transaction.
+ * - repository and factory calls join the transaction;
+ * - supertest requests run inside it too (see the request middleware), and a route-level
+ *   `TransactionInterceptor` opens a savepoint in it.
+ *
+ * Check what requests wrote through the callback's EntityManager after `em.clear()`: a fork is
+ * outside the transaction and cannot see its rows.
  *
  * @param app Nest application
- * @param callback Test body; receives the parent transaction for direct DB work
+ * @param callback Test body; receives the test transaction's EntityManager
  */
 export const managedTransaction = async <T>(
   app: INestApplication,
-  callback: (transaction: Transaction) => Promise<T>,
+  callback: (em: EntityManager) => Promise<T>,
 ): Promise<T> => {
-  const transactionProvider = app.get(TransactionProviderService);
+  const transactions = app.get(TransactionProviderService);
+  const fork = app.get(MikroORM).em.fork();
   let result!: T;
 
   try {
-    await transactionProvider.createManaged(async (transaction) => {
-      activeTestingTransaction = transaction;
-      try {
-        result = await callback(transaction);
+    await RequestContext.create(fork, () =>
+      transactions.createManaged(async (em) => {
+        const sequelize: unknown = sequelizeNamespace.get('transaction');
+        activeTestTransaction = {
+          em,
+          sequelize: sequelize instanceof Transaction ? sequelize : null,
+        };
+        try {
+          result = await callback(em);
+        } finally {
+          activeTestTransaction = null;
+        }
         // Force rollback after a successful test body.
         throw new TestingTransactionRollbackError();
-      } finally {
-        activeTestingTransaction = null;
-        transactionProvider.setParentTransaction(null);
-      }
-    });
+      }),
+    );
   } catch (error) {
     if (error instanceof TestingTransactionRollbackError) {
       return result;

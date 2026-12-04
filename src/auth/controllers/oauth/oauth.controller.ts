@@ -8,8 +8,6 @@ import { RefreshTokenRepoService } from '../../services/oauth/refresh-token-repo
 import { TransactionInterceptor } from '../../../transaction-manager/interceptors/transaction/transaction.interceptor.js';
 import { AccessTokenModel } from '../../../databases/models/oauth/access-token.model.js';
 import type { GrantTypeResult } from '../../grant-types/grant-type-implementation.js';
-import { ReqTransaction } from '../../../transaction-manager/decorators/transaction.decorator.js';
-import { Transaction } from 'sequelize';
 import { RefreshTokenModel } from '../../../databases/models/oauth/refresh-token.model.js';
 import { ConfigService } from '@nestjs/config';
 import { JwtConfig } from '../../../environment/environment-types.interface.js';
@@ -53,7 +51,6 @@ export class OauthController {
   /**
    * Login in user by generating tokens
    * @param user
-   * @param transaction
    */
   @ApiHeader({
     name: 'accept',
@@ -84,7 +81,6 @@ export class OauthController {
   })
   public async token(
     @TokenGrant() grant: GrantTypeResult,
-    @ReqTransaction() transaction?: Transaction,
   ): Promise<BearerTokenResult> {
     const accessTokenExpiration = this.accessTokenExpiration();
     const refreshTokenExpiration = this.refreshTokenExpiration();
@@ -95,14 +91,8 @@ export class OauthController {
           grant.refreshToken,
           refreshTokenExpiration,
           accessTokenExpiration,
-          transaction,
         )
-      : await this.issue(
-          grant,
-          accessTokenExpiration,
-          refreshTokenExpiration,
-          transaction,
-        );
+      : await this.issue(grant, accessTokenExpiration, refreshTokenExpiration);
 
     return {
       type: 'Bearer',
@@ -120,7 +110,6 @@ export class OauthController {
     grant: GrantTypeResult,
     accessTokenExpiration: Date | null,
     refreshTokenExpiration: Date | null,
-    transaction?: Transaction,
   ): Promise<{
     accessToken: AccessTokenModel;
     refreshToken: RefreshTokenModel;
@@ -129,12 +118,10 @@ export class OauthController {
       grant.client,
       grant.user,
       accessTokenExpiration,
-      transaction,
     );
     const refreshToken = await this.refreshTokenRepo.create(
       accessToken,
       refreshTokenExpiration,
-      transaction,
     );
     return { accessToken, refreshToken };
   }

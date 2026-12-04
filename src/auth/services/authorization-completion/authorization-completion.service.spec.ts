@@ -47,7 +47,6 @@ describe('AuthorizationCompletionService', () => {
         algorithm: 'sha256',
         redirect_uri: 'https://app.example.com/callback',
       },
-      undefined,
     );
     expect(repo.createForAuthorizationCode).not.toHaveBeenCalled();
   });
@@ -60,7 +59,6 @@ describe('AuthorizationCompletionService', () => {
       user,
       'client',
       'https://app.example.com/callback',
-      undefined,
     );
     expect(repo.createWithPkceCodeChallenge).not.toHaveBeenCalled();
   });

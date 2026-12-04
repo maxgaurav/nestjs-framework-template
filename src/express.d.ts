@@ -1,5 +1,4 @@
 import type { UserModel } from './databases/models/user.model.js';
-import type { Transaction } from 'sequelize';
 import type { PasswordDto } from './auth/dtos/password.dto.js';
 import type { GrantTypeResult } from './auth/grant-types/grant-type-implementation.js';
 import type { AuthorizationDto } from './auth/dtos/authorization.dto.js';
@@ -15,7 +14,6 @@ declare global {
         user: UserModel;
         authorization: AuthorizationDto;
       };
-      scopeTransaction?: Transaction;
     }
   }
 }
