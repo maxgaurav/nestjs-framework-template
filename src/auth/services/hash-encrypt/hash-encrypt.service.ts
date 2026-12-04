@@ -3,7 +3,6 @@ import { compare as compareBcrypt } from 'bcrypt';
 import {
   argon2,
   createCipheriv,
-  scrypt,
   createDecipheriv,
   hkdfSync,
   randomBytes,
@@ -95,14 +94,10 @@ export class HashEncryptService implements OnApplicationBootstrap {
 
   private key!: Buffer;
 
-  private legacyIv!: Buffer;
-
-  private legacyKey!: Buffer;
-
   constructor(private configService: ConfigService) {}
 
-  public async onApplicationBootstrap(): Promise<void> {
-    await this.configureConfig();
+  public onApplicationBootstrap(): void {
+    this.configureConfig();
   }
 
   /**
@@ -237,33 +232,11 @@ export class HashEncryptService implements OnApplicationBootstrap {
   }
 
   /**
-   * Decrypts a value from the old `encrypt` (AES-256-CTR, fixed IV from APP_ENCRYPT_HEX_KEY,
-   * no integrity check), so projects that stored such values can re-encrypt them with
-   * `encrypt`. The template never calls it.
-   * @deprecated Re-encrypt stored values, then remove this method and APP_ENCRYPT_HEX_KEY.
-   * @param token hex
-   */
-  public decryptLegacyCtr(token: string): Promise<string> {
-    const decipher = createDecipheriv(
-      'aes-256-ctr',
-      this.legacyKey,
-      this.legacyIv,
-    );
-    let decryptData = decipher.update(token, 'hex', 'utf8');
-    decryptData += decipher.final('utf8');
-    return Promise.resolve(decryptData);
-  }
-
-  /**
    * Configure various buffer keys
    */
-  public async configureConfig(): Promise<void> {
-    const { secret, encryptHexKey } =
-      this.configService.getOrThrow<SystemConfig>('system');
+  public configureConfig(): void {
+    const { secret } = this.configService.getOrThrow<SystemConfig>('system');
     this.key = deriveEncryptionKey(secret);
-    // Only for decryptLegacyCtr
-    this.legacyIv = Buffer.from(encryptHexKey);
-    this.legacyKey = (await promisify(scrypt)(secret, 'salt', 32)) as Buffer;
 
     const { maxConcurrent, ...argon2Parameters } =
       this.configService.getOrThrow<PasswordHashingConfig>('passwordHashing');

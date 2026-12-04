@@ -3,7 +3,6 @@ import {
   deriveEncryptionKey,
   HashEncryptService,
 } from './hash-encrypt.service.js';
-import { createCipheriv, scryptSync } from 'node:crypto';
 import { hash as hashBcrypt } from 'bcrypt';
 import { ConfigService } from '@nestjs/config';
 
@@ -13,7 +12,7 @@ describe('HashEncryptService', () => {
   const configService: ConfigService = {
     getOrThrow: (key: string) =>
       ({
-        system: { secret: 'app-secret', encryptHexKey: '9a3821cd5152199f' },
+        system: { secret: 'app-secret' },
         // Cheap argon2id parameters: these tests check behaviour, not cost
         passwordHashing: {
           memoryKiB: 1024,
@@ -36,7 +35,7 @@ describe('HashEncryptService', () => {
     }).compile();
 
     service = module.get<HashEncryptService>(HashEncryptService);
-    await service.onApplicationBootstrap();
+    service.onApplicationBootstrap();
   });
 
   it('should be defined', () => {
@@ -79,7 +78,6 @@ describe('HashEncryptService', () => {
 
   describe('AES-256-GCM', () => {
     const secret = 'app-secret';
-    const legacyIv = '9a3821cd5152199f';
 
     afterEach(() => {
       vi.useRealTimers();
@@ -134,16 +132,6 @@ describe('HashEncryptService', () => {
       expect(deriveEncryptionKey(secret)).not.toEqual(
         deriveEncryptionKey('other-secret'),
       );
-    });
-
-    it('still decrypts values from the old AES-CTR encrypt (deprecated)', async () => {
-      const key = scryptSync(secret, 'salt', 32);
-      const cipher = createCipheriv('aes-256-ctr', key, Buffer.from(legacyIv));
-      const legacy =
-        cipher.update('sample', 'utf8', 'hex') + cipher.final('hex');
-
-      expect(await service.decryptLegacyCtr(legacy)).toEqual('sample');
-      await expect(service.decrypt(legacy)).rejects.toThrow();
     });
   });
 });

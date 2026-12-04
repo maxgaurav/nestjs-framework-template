@@ -29,6 +29,7 @@ import { Observable } from 'rxjs';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from '../src/app.module.js';
 import { JwtTokenManagerService } from '../src/auth/services/jwt-token-manager/jwt-token-manager.service.js';
+import { jwtOptionsForKeys } from '../src/auth/services/jwt-token-manager/jwt-key-set.js';
 import { NotFoundConverterInterceptor } from '../src/helpers/interceptors/not-found-converter/not-found-converter.interceptor.js';
 import { ContextInterceptor } from '../src/helpers/interceptors/context/context.interceptor.js';
 import { ErrorValidationFormatFilter } from '../src/helpers/filters/error-validation-format/error-validation-format.filter.js';
@@ -54,11 +55,11 @@ registerPgTypeParsers();
 registerSequelizeCls();
 
 /**
- * Throwaway RS256 key pair for this test process: tests never read or need the developer's
- * storage/*.pem files
+ * Throwaway RS512 key pair for this test process (4096 bits, the minimum the app accepts): tests
+ * never read or need the developer's storage/*.pem files
  */
 const testJwtKeys = generateKeyPairSync('rsa', {
-  modulusLength: 2048,
+  modulusLength: 4096,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
   privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
 });
@@ -160,12 +161,7 @@ export async function basicE2eSetup(
   })
     .overrideProvider(JwtTokenManagerService)
     .useValue({
-      createJwtOptions: (): JwtModuleOptions => ({
-        privateKey: testJwtKeys.privateKey,
-        publicKey: testJwtKeys.publicKey,
-        signOptions: { algorithm: 'RS256' },
-        verifyOptions: { algorithms: ['RS256'] },
-      }),
+      createJwtOptions: (): JwtModuleOptions => jwtOptionsForKeys(testJwtKeys),
     })
     // Same disk names as the app, kept in memory so tests never touch storage/ or S3
     .overrideProvider(STORAGE_MODULE_OPTIONS)

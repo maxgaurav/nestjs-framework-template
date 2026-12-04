@@ -1,6 +1,6 @@
 # OAuth server hardening plan
 
-Status: **phases 01 and 02a done; phase 10 in progress**. Plan written 2026-12-04 against `master` @ `a222dde`.
+Status: **phases 01, 02a and 10 done**. Plan written 2026-12-04 against `master` @ `a222dde`.
 
 Specs: [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) (OAuth 2.0) ·
 [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636) (PKCE) ·
@@ -77,7 +77,7 @@ this table:
 | –  | 00 | Password grant marked deprecated (AGENTS.md, README, JSDoc, Swagger) | – | ✅ |
 | 1  | 01 | [Client registry: redirect URIs, codes, PKCE, `scopes` columns](./01-client-registry-and-codes.md) | – | ✅ |
 | 2  | 02a | [Quick fixes: hashed client secrets, no-store, rate limits](./02a-quick-fixes.md) | 01 | ✅ |
-| 3  | 10 | [Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM](./10-cryptography-upgrade.md) | 02a | 🟡 AES-GCM, argon2id, HKDF done; RSA and docs left |
+| 3  | 10 | [Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM](./10-cryptography-upgrade.md) | 02a | ✅ |
 | 4  | 03 | [Structure clean-up: remove Passport, one completion path](./03-structure-cleanup.md) | 02a | ⬜ |
 | 5  | –  | **MikroORM migration** ([`migrate-mikro-orm/`](../migrate-mikro-orm/README.md), phase 01 done (GO), then 02–10) | 03 | ⬜ |
 | 6  | 02b | [Per-client token lifetimes, refresh-token reuse detection](./02b-refresh-and-lifetimes.md) | MikroORM | ⬜ |
