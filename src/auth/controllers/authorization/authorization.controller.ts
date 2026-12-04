@@ -27,7 +27,7 @@ import { ReqTransaction } from '../../../transaction-manager/decorators/transact
 import { Transaction } from 'sequelize';
 import { GrantTypes } from '../../grant-types/grant-type-implementation.js';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
-import { AuthorizationChallengeRepoService } from '../../services/authorization-challenge-repo/authorization-challenge-repo.service.js';
+import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { PasswordDto } from '../../dtos/password.dto.js';
 import { randomUUID } from 'node:crypto';
@@ -45,7 +45,7 @@ import { MapUserToSessionInterceptor } from '../../interceptors/map-user-to-sess
 export class AuthorizationController {
   constructor(
     protected readonly hashEncrypt: HashEncryptService,
-    protected readonly authorizationChallengeRepo: AuthorizationChallengeRepoService,
+    protected readonly authorizationChallengeRepo: AuthorizationChallengeRepository,
   ) {}
 
   @UseFilters(AuthorizationRequestErrorFilter)

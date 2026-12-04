@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AccessTokenService } from './access-token.service.js';
 import { AuthService } from '../../services/auth/auth.service.js';
-import { ClientRepoService } from '../../services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { Request } from 'express';
 import { NotFoundException } from '@nestjs/common';
 import { IsNotEmpty } from 'class-validator';
@@ -19,7 +19,7 @@ describe('AccessTokenService', () => {
   const authService: AuthService = {
     validateForPassword: (value: any) => value,
   } as any;
-  const clientRepo: ClientRepoService = {
+  const clientRepo: ClientRepository = {
     findForIdAndSecret: (value: any) => value,
   } as any;
 
@@ -32,7 +32,7 @@ describe('AccessTokenService', () => {
           useValue: authService,
         },
         {
-          provide: ClientRepoService,
+          provide: ClientRepository,
           useValue: clientRepo,
         },
       ],

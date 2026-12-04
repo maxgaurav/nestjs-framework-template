@@ -1,30 +1,30 @@
 import { UnprocessableEntityException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { AuthorizationCodeGrantType } from './authorization-code.grant-type.js';
-import { AuthorizationChallengeRepoService } from '../../services/authorization-challenge-repo/authorization-challenge-repo.service.js';
+import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 import { Test, TestingModule } from '@nestjs/testing';
-import { ClientRepoService } from '../../services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../../repositories/client/client.repository.js';
 
 describe('AuthorizationCodeGrantType', () => {
   let service: AuthorizationCodeGrantType;
 
-  const authChallengeRepo: AuthorizationChallengeRepoService = {
+  const authChallengeRepo: AuthorizationChallengeRepository = {
     verifyWithClientId: () => Promise.resolve(false),
-  } as unknown as AuthorizationChallengeRepoService;
+  } as unknown as AuthorizationChallengeRepository;
 
   const clientRepo = {
     findForIdAndSecret: () => Promise.resolve({ id: 'client' }),
-  } as unknown as ClientRepoService;
+  } as unknown as ClientRepository;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthorizationCodeGrantType,
         {
-          provide: AuthorizationChallengeRepoService,
+          provide: AuthorizationChallengeRepository,
           useValue: authChallengeRepo,
         },
-        { provide: ClientRepoService, useValue: clientRepo },
+        { provide: ClientRepository, useValue: clientRepo },
       ],
     }).compile();
 

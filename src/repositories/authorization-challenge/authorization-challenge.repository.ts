@@ -1,16 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { AuthorizationChallengeModel } from '../../../databases/models/oauth/authorization-challenge.model.js';
-import { UserModel } from '../../../databases/models/user.model.js';
-import { ClientModel } from '../../../databases/models/oauth/client.model.js';
+import { AuthorizationChallengeModel } from '../../databases/models/oauth/authorization-challenge.model.js';
+import { UserModel } from '../../databases/models/user.model.js';
+import { ClientModel } from '../../databases/models/oauth/client.model.js';
 import { Transaction } from 'sequelize';
-import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
-import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
+import { LoggingDecorator } from '../../common/decorators/logging.decorator.js';
+import { TransactionProviderService } from '../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import { createHash } from 'node:crypto';
 import { Buffer } from 'buffer';
 
 @Injectable()
-export class AuthorizationChallengeRepoService {
+export class AuthorizationChallengeRepository {
   constructor(
     @InjectModel(AuthorizationChallengeModel)
     public authorizationChallengeModel: typeof AuthorizationChallengeModel,

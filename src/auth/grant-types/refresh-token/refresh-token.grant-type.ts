@@ -9,7 +9,7 @@ import {
   GrantTypeResult,
 } from '../grant-type-implementation.js';
 import { AuthService } from '../../services/auth/auth.service.js';
-import { ClientRepoService } from '../../services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
 import { RefreshTokenModel } from '../../../databases/models/oauth/refresh-token.model.js';
 import { AccessTokenModel } from '../../../databases/models/oauth/access-token.model.js';
@@ -31,7 +31,7 @@ const invalid = (property: string, message: string) =>
 export class RefreshTokenGrantType implements GrantTypeImplementation {
   constructor(
     protected authService: AuthService,
-    protected clientRepo: ClientRepoService,
+    protected clientRepo: ClientRepository,
   ) {}
 
   @LoggingDecorator({

@@ -8,15 +8,15 @@ import {
   ValidationError,
 } from '@nestjs/common';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
-import { AuthorizationChallengeRepoService } from '../../services/authorization-challenge-repo/authorization-challenge-repo.service.js';
+import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
-import { ClientRepoService } from '../../services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../../repositories/client/client.repository.js';
 
 @Injectable({ scope: Scope.TRANSIENT })
 export class AuthorizationCodeGrantType implements GrantTypeImplementation {
   constructor(
-    protected challengeRepo: AuthorizationChallengeRepoService,
-    protected clientRepo: ClientRepoService,
+    protected challengeRepo: AuthorizationChallengeRepository,
+    protected clientRepo: ClientRepository,
   ) {}
 
   /**

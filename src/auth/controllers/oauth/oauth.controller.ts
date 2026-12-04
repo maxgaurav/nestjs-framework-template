@@ -15,7 +15,7 @@ import { ApiBody, ApiHeader, ApiProperty, ApiResponse } from '@nestjs/swagger';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
-import { AuthorizationChallengeRepoService } from '../../services/authorization-challenge-repo/authorization-challenge-repo.service.js';
+import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 
 export interface BearerTokenResult {
   expires_at: Date | string | null;
@@ -45,7 +45,7 @@ export class OauthController {
     private refreshTokenRepo: RefreshTokenRepoService,
     private configService: ConfigService,
     protected readonly hashEncrypt: HashEncryptService,
-    protected readonly authorizationChallengeRepo: AuthorizationChallengeRepoService,
+    protected readonly authorizationChallengeRepo: AuthorizationChallengeRepository,
   ) {}
 
   /**

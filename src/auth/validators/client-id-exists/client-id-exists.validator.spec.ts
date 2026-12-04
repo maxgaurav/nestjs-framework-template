@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { ClientIdExistsValidator } from './client-id-exists.validator.js';
-import { ClientRepoService } from '../../services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { Test, TestingModule } from '@nestjs/testing';
 import { GrantTypes } from '../../grant-types/grant-type-implementation.js';
 
@@ -9,7 +9,7 @@ const VALID_ID = '7d5f4c2a-1b3e-4f6a-9c8d-0e1f2a3b4c5d';
 describe('ClientIdExistsValidator', () => {
   let service: ClientIdExistsValidator;
 
-  const clientRepo: ClientRepoService = {
+  const clientRepo: ClientRepository = {
     find: (value: any) => Promise.resolve(value),
   } as any;
 
@@ -18,7 +18,7 @@ describe('ClientIdExistsValidator', () => {
       providers: [
         ClientIdExistsValidator,
         {
-          provide: ClientRepoService,
+          provide: ClientRepository,
           useValue: clientRepo,
         },
       ],

@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ClientRepoService } from '../../../../auth/services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../../../repositories/client/client.repository.js';
 import { GrantTypes } from '../../../../auth/grant-types/grant-type-implementation.js';
 import { UseCls } from 'nestjs-cls';
 
 @Injectable()
 export class GenerateClientService {
   constructor(
-    private readonly clientRepo: ClientRepoService,
+    private readonly clientRepo: ClientRepository,
     private logger: Logger,
   ) {}
 

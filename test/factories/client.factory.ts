@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Transaction } from 'sequelize';
 import { faker } from '@faker-js/faker';
 import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
-import { ClientRepoService } from '../../src/auth/services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../src/repositories/client/client.repository.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
 
 /**
@@ -15,5 +15,5 @@ export const clientFactory = (
   transaction?: Transaction,
 ): Promise<ClientModel> =>
   app
-    .get(ClientRepoService)
+    .get(ClientRepository)
     .create(faker.company.name(), grantType, transaction);

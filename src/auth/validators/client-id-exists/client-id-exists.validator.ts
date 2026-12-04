@@ -6,14 +6,14 @@ import {
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { ValidatorDecorator } from '../../../helpers/base-validator/base-validator.js';
-import { ClientRepoService } from '../../services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
 import { GrantTypes } from '../../grant-types/grant-type-implementation.js';
 
 @ValidatorConstraint({ async: true, name: 'ClientIdExists' })
 @Injectable()
 export class ClientIdExistsValidator implements ValidatorConstraintInterface {
-  constructor(protected clientRepo: ClientRepoService) {}
+  constructor(protected clientRepo: ClientRepository) {}
 
   /**
    * @inheritDoc

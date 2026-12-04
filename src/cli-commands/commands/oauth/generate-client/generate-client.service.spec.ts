@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { GenerateClientService } from './generate-client.service.js';
-import { ClientRepoService } from '../../../../auth/services/oauth/client-repo/client-repo.service.js';
+import { ClientRepository } from '../../../../repositories/client/client.repository.js';
 import { Logger } from '@nestjs/common';
 
 describe('GenerateClientService', () => {
@@ -11,7 +11,7 @@ describe('GenerateClientService', () => {
       providers: [
         GenerateClientService,
         {
-          provide: ClientRepoService,
+          provide: ClientRepository,
           useValue: {},
         },
         {

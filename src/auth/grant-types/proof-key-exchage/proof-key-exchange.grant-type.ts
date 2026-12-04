@@ -8,13 +8,13 @@ import {
 import { ClientModel } from '../../../databases/models/oauth/client.model.js';
 import { UserModel } from '../../../databases/models/user.model.js';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
-import { AuthorizationChallengeRepoService } from '../../services/authorization-challenge-repo/authorization-challenge-repo.service.js';
+import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
 
 @Injectable({ scope: Scope.TRANSIENT })
 export class ProofKeyExchangeGrantType implements GrantTypeImplementation {
   constructor(
-    protected authorizationChallengeRepo: AuthorizationChallengeRepoService,
+    protected authorizationChallengeRepo: AuthorizationChallengeRepository,
   ) {}
 
   @LoggingDecorator({
