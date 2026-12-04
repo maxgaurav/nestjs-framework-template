@@ -1,0 +1,149 @@
+import { Logger } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { vi } from 'vitest';
+import { basicE2eSetup, managedTransaction } from '../basic-e2e-setup.js';
+import { clientFactory } from '../factories/client.factory.js';
+import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
+import { ClientRepository } from '../../src/repositories/client/client.repository.js';
+import { GenerateClientService } from '../../src/cli-commands/commands/oauth/generate-client/generate-client.service.js';
+import { UpdateClientService } from '../../src/cli-commands/commands/oauth/update-client/update-client.service.js';
+import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
+
+/**
+ * The services behind `oauth:generate-client` and `oauth:client:update`, against the real
+ * database (the commands only parse options and call them)
+ */
+describe('OAuth client CLI (e2e)', () => {
+  let app: NestExpressApplication;
+  let generate: GenerateClientService;
+  let update: UpdateClientService;
+  const logger = {
+    log: vi.fn(),
+    debug: vi.fn(),
+    warn: vi.fn(),
+  } as unknown as Logger;
+
+  beforeAll(async () => {
+    [app] = await basicE2eSetup();
+    const repository = app.get(ClientRepository);
+    generate = new GenerateClientService(repository, logger);
+    update = new UpdateClientService(repository, logger);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const reload = (client: ClientModel) =>
+    ClientModel.findByPk(client.id, { rejectOnEmpty: true });
+
+  describe('oauth:generate-client', () => {
+    it('creates a public pkce client with redirect URIs and scopes, without a secret', () =>
+      managedTransaction(app, async () => {
+        const client = await reload(
+          await generate.generateClient('SPA', GrantTypes.PKCE, {
+            redirectUris: [
+              'https://app.example.com/callback',
+              'http://localhost:4200/callback',
+            ],
+            isPublic: true,
+            scopes: ['orders:read'],
+          }),
+        );
+
+        expect(client.secret).toBeNull();
+        expect(client.is_public).toBe(true);
+        expect(client.redirect_uris).toEqual([
+          'https://app.example.com/callback',
+          'http://localhost:4200/callback',
+        ]);
+        expect(client.scopes).toEqual(['orders:read']);
+      }));
+
+    it('gives a confidential client a secret and empty lists by default', () =>
+      managedTransaction(app, async () => {
+        const client = await reload(
+          await generate.generateClient('Server', GrantTypes.AuthorizationCode),
+        );
+
+        expect(client.secret).toEqual(expect.any(String));
+        expect(client.is_public).toBe(false);
+        expect(client.redirect_uris).toEqual([]);
+        expect(client.scopes).toEqual([]);
+      }));
+
+    it.each([
+      [{ redirectUris: ['http://app.example.com/callback'] }, 'must use https'],
+      [{ redirectUris: ['https://app.example.com/cb#x'] }, 'fragment'],
+      [{ isPublic: true }, 'Only pkce clients can be public'],
+      [{ scopes: ['two words'] }, 'is not a valid scope'],
+    ])('refuses an invalid registration %o', (registration, problem) =>
+      managedTransaction(app, async () => {
+        const before = await ClientModel.count();
+        await expect(
+          generate.generateClient(
+            'Bad',
+            GrantTypes.AuthorizationCode,
+            registration,
+          ),
+        ).rejects.toThrow(problem);
+        expect(await ClientModel.count()).toEqual(before);
+      }),
+    );
+  });
+
+  describe('oauth:client:update', () => {
+    it('adds and removes redirect URIs and scopes', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.PKCE, {
+          redirectUris: ['https://old.example.com/callback'],
+          scopes: ['a', 'b'],
+        });
+
+        await update.updateClient(client.id, {
+          addRedirectUris: ['https://new.example.com/callback'],
+          removeRedirectUris: ['https://old.example.com/callback'],
+          addScopes: ['c', 'a'],
+          removeScopes: ['b'],
+        });
+
+        const updated = await reload(client);
+        expect(updated.redirect_uris).toEqual([
+          'https://new.example.com/callback',
+        ]);
+        expect(updated.scopes).toEqual(['a', 'c']);
+      }));
+
+    it('refuses an invalid redirect URI and leaves the client unchanged', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.PKCE);
+
+        await expect(
+          update.updateClient(client.id, {
+            addRedirectUris: ['javascript:alert(1)'],
+          }),
+        ).rejects.toThrow('forbidden scheme');
+        expect((await reload(client)).redirect_uris).toEqual(
+          client.redirect_uris,
+        );
+      }));
+
+    it.each(['00000000-0000-4000-8000-000000000000', 'not-a-uuid'])(
+      'fails for an unknown client %s',
+      (clientId) =>
+        managedTransaction(app, async () => {
+          await expect(
+            update.updateClient(clientId, { addScopes: ['a'] }),
+          ).rejects.toThrow('not found');
+        }),
+    );
+
+    it('fails when nothing would change', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.PKCE);
+        await expect(update.updateClient(client.id, {})).rejects.toThrow(
+          'Nothing to change',
+        );
+      }));
+  });
+});

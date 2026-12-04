@@ -154,6 +154,7 @@ export class AuthorizationController {
           {
             challenge: authorization.code_challenge as string,
             algorithm: authorization.algorithm as string,
+            redirect_uri: authorization.redirect_url,
           },
           transaction,
         );
@@ -161,6 +162,7 @@ export class AuthorizationController {
         return this.authorizationChallengeRepo.createForAuthorizationCode(
           user,
           authorization.client_id,
+          authorization.redirect_url,
           transaction,
         );
       default:

@@ -1,7 +1,13 @@
-import { Command, CommandRunner } from 'nest-commander';
+import { Command, CommandRunner, Option } from 'nest-commander';
 import { $enum } from 'ts-enum-util';
 import { GenerateClientService } from './generate-client.service.js';
 import { GrantTypes } from '../../../../auth/grant-types/grant-type-implementation.js';
+
+interface GenerateClientOptions {
+  redirectUri?: string[];
+  public?: boolean;
+  scope?: string[];
+}
 
 @Command({
   name: 'oauth:generate-client',
@@ -17,7 +23,10 @@ export class GenerateClientCommand extends CommandRunner {
     super();
   }
 
-  async run([name, grantType]: string[]): Promise<void> {
+  async run(
+    [name, grantType]: string[],
+    options: GenerateClientOptions = {},
+  ): Promise<void> {
     if (!name) {
       throw new Error('A client name is required');
     }
@@ -26,6 +35,35 @@ export class GenerateClientCommand extends CommandRunner {
         `Invalid grant type "${grantType}". Allowed: ${$enum(GrantTypes).getValues().join(', ')}`,
       );
     }
-    await this.service.generateClient(name, grantType);
+    await this.service.generateClient(name, grantType, {
+      redirectUris: options.redirectUri ?? [],
+      isPublic: options.public ?? false,
+      scopes: options.scope ?? [],
+    });
+  }
+
+  @Option({
+    flags: '--redirect-uri <uri>',
+    description:
+      'A redirect URI the client may receive codes on (exact match); repeat for more',
+  })
+  parseRedirectUri(value: string, previous: string[] = []): string[] {
+    return [...previous, value];
+  }
+
+  @Option({
+    flags: '--public',
+    description: `A public client (SPA or native app): no secret, ${GrantTypes.PKCE} only`,
+  })
+  parsePublic(): boolean {
+    return true;
+  }
+
+  @Option({
+    flags: '--scope <scope>',
+    description: 'A scope the client may request; repeat for more',
+  })
+  parseScope(value: string, previous: string[] = []): string[] {
+    return [...previous, value];
   }
 }

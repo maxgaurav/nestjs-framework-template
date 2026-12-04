@@ -27,6 +27,10 @@ export class AccessTokenModel extends DatesMapping<AccessTokenModel> {
   @Column(DataType.DATE)
   declare public expires_at: Date | null;
 
+  /** Not used yet (OAuth hardening decision 13) */
+  @Column(DataType.ARRAY(DataType.TEXT))
+  declare public scopes: string[];
+
   // `declare`, not a class field: a field would be re-initialised after Sequelize's
   // constructor and wipe the eager-loaded association
   @BelongsTo(() => ClientModel)

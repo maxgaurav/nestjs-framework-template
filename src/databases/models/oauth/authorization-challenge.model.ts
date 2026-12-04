@@ -32,6 +32,17 @@ export class AuthorizationChallengeModel extends DatesMapping<AuthorizationChall
   @Column
   declare public client_id: string;
 
+  /** The redirect URI the code was issued for; a token request naming another one is refused */
+  @Column(DataType.TEXT)
+  declare public redirect_uri: string;
+
+  @Column(DataType.DATE)
+  declare public expires_at: Date | null;
+
+  /** Not used yet (OAuth hardening decision 13) */
+  @Column(DataType.ARRAY(DataType.TEXT))
+  declare public scopes: string[];
+
   // `declare`, not class fields: a field is re-initialised after Sequelize's constructor and
   // wipes the eager-loaded association
   @BelongsTo(() => UserModel)

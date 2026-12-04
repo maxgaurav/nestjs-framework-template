@@ -1,6 +1,6 @@
 # OAuth server hardening plan
 
-Status: **not started**. Plan written 2026-12-04 against `master` @ `a222dde`.
+Status: **phase 01 done**. Plan written 2026-12-04 against `master` @ `a222dde`.
 
 Specs: [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) (OAuth 2.0) ·
 [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636) (PKCE) ·
@@ -75,7 +75,7 @@ this table:
 | Order | #  | Phase | Depends on | Status |
 | ----- | -- | ----- | ---------- | ------ |
 | –  | 00 | Password grant marked deprecated (AGENTS.md, README, JSDoc, Swagger) | – | ✅ |
-| 1  | 01 | [Client registry: redirect URIs, codes, PKCE, `scopes` columns](./01-client-registry-and-codes.md) | – | ⬜ |
+| 1  | 01 | [Client registry: redirect URIs, codes, PKCE, `scopes` columns](./01-client-registry-and-codes.md) | – | ✅ |
 | 2  | 02a | [Quick fixes: hashed client secrets, no-store, rate limits](./02a-quick-fixes.md) | 01 | ⬜ |
 | 3  | 10 | [Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM](./10-cryptography-upgrade.md) | 02a | ⬜ |
 | 4  | 03 | [Structure clean-up: remove Passport, one completion path](./03-structure-cleanup.md) | 02a | ⬜ |
@@ -144,7 +144,7 @@ Notes:
 
 | Risk | Mitigation |
 | ---- | ---------- |
-| **Existing clients have no redirect URIs**, so their authorization page stops working after phase 01 | `oauth:client:update --redirect-uri …` to register them; an upgrade note in phase 01's Outcome. Deploy with the URIs registered |
+| **Existing clients have no redirect URIs**, so their authorization page stops working after phase 01 | `oauth:client:update --add-redirect-uri …` to register them; an upgrade note in phase 01's Outcome. Deploy with the URIs registered |
 | Hashing secrets is one-way: a lost secret cannot be shown again | Secrets are already shown once at creation. `oauth:client:update --rotate-secret` issues a new one |
 | A default 30-day access token is long | Tokens are database rows and can be revoked at once. Set shorter lifetimes per client (admin) |
 | `NULL` lifetimes reaching production | Boot warning in production (decision 6) |

@@ -41,6 +41,8 @@ export class AuthorizationCodeGrantType implements GrantTypeImplementation {
       ? await this.challengeRepo.verifyWithClientId(
           payload.code as string,
           client.id,
+          // Optional; when sent it must be the redirect URI the code was issued for
+          payload.redirect_uri ?? payload.redirect_url,
         )
       : false;
     // A client revoked after the authorization step must not receive tokens
