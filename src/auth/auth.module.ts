@@ -13,6 +13,7 @@ import { AuthorizationLoginStrategy } from './strategies/authorization-login-str
 import { AuthorizationRedirector } from './redirections/authorization/authorization.redirector.js';
 import { ImplicitPasswordGrantType } from './grant-types/implicit-password/implicit-password.grant-type.js';
 import { ClientIdExistsValidator } from './validators/client-id-exists/client-id-exists.validator.js';
+import { RedirectUriRegisteredValidator } from './validators/redirect-uri-registered/redirect-uri-registered.validator.js';
 import { ProofKeyExchangeGrantType } from './grant-types/proof-key-exchage/proof-key-exchange.grant-type.js';
 import { RefreshTokenGrantType } from './grant-types/refresh-token/refresh-token.grant-type.js';
 import { AuthorizationCodeGrantType } from './grant-types/authorization-code/authorization-code.grant-type.js';
@@ -40,6 +41,7 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     AuthorizationRedirector,
     ImplicitPasswordGrantType,
     ClientIdExistsValidator,
+    RedirectUriRegisteredValidator,
     ProofKeyExchangeGrantType,
     AuthorizationCodeGrantType,
     RefreshTokenGrantType,

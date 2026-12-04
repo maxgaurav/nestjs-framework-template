@@ -16,11 +16,11 @@ export class AuthorizationRedirector implements RedirectRouteExecutorInterface {
     request: Request,
     response: AuthorizationChallengeModel,
   ): Promise<string> | string {
-    // The original authorization request travels (encrypted) in the form token
-    const authorization = (
-      request.body as { token: { redirect_url: string; state?: unknown } }
-    ).token;
-    const url = new URL(authorization.redirect_url);
+    // The original authorization request travels (encrypted) in the form token; the redirect
+    // URI comes from the code itself, which only ever holds a registered one
+    const authorization = (request.body as { token: { state?: unknown } })
+      .token;
+    const url = new URL(response.redirect_uri);
     url.searchParams.append('code', response.id);
     // Return the client's opaque state unchanged (RFC 6749 §4.1.2); it was read from the POST's
     // query string before and always came back empty

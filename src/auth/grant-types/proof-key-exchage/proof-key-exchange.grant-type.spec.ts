@@ -1,3 +1,4 @@
+import { GrantTypes } from '../grant-type-implementation.js';
 import { UnprocessableEntityException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { ProofKeyExchangeGrantType } from './proof-key-exchange.grant-type.js';
@@ -48,7 +49,10 @@ describe('ProofKeyExchangeGrantType', () => {
   });
 
   it('should return user and client for an active client', async () => {
-    const result = { user: { id: 1 }, client: { is_revoked: false } };
+    const result = {
+      user: { id: 1 },
+      client: { is_revoked: false, grant_type: GrantTypes.PKCE },
+    };
     vi.spyOn(authorizationRepo, 'verifyChallenge').mockResolvedValue(
       result as never,
     );

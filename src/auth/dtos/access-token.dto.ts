@@ -35,14 +35,17 @@ export class AccessTokenDto {
   public password: string | null = null;
 
   @ApiProperty({
-    description: `Required with grant_type ${GrantTypes.ImplicitPassword}, ${GrantTypes.AuthorizationCode}, ${GrantTypes.RefreshToken}`,
+    description: `Required with grant_type ${GrantTypes.ImplicitPassword}, ${GrantTypes.AuthorizationCode}, ${GrantTypes.RefreshToken}. Optional with ${GrantTypes.PKCE}: when sent, it must be the client the code was issued to`,
     required: false,
   })
   @ValidateIf(
     (obj: AccessTokenDto) =>
       obj.grant_type === GrantTypes.ImplicitPassword ||
       obj.grant_type === GrantTypes.AuthorizationCode ||
-      obj.grant_type === GrantTypes.RefreshToken,
+      obj.grant_type === GrantTypes.RefreshToken ||
+      (obj.grant_type === GrantTypes.PKCE &&
+        obj.client_id !== null &&
+        obj.client_id !== undefined),
   )
   @IsNotEmpty()
   @IsString()
@@ -100,4 +103,26 @@ export class AccessTokenDto {
   @IsNotEmpty()
   @IsString()
   public refresh_token: string | null = null;
+
+  @ApiProperty({
+    required: false,
+    description: `Optional with grant_type ${GrantTypes.AuthorizationCode}: when sent, it must be the redirect URI the code was issued for. \`redirect_uri\` is the same value under its standard name`,
+  })
+  @ValidateIf(
+    (obj: AccessTokenDto) =>
+      obj.redirect_url !== null && obj.redirect_url !== undefined,
+  )
+  @IsString()
+  public redirect_url: string | null = null;
+
+  @ApiProperty({
+    required: false,
+    description: `Standard name of redirect_url (RFC 6749 §4.1.3); takes precedence when both are sent`,
+  })
+  @ValidateIf(
+    (obj: AccessTokenDto) =>
+      obj.redirect_uri !== null && obj.redirect_uri !== undefined,
+  )
+  @IsString()
+  public redirect_uri: string | null = null;
 }

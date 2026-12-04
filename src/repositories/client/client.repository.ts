@@ -5,6 +5,34 @@ import { Transaction } from 'sequelize';
 import { RandomByteGeneratorService } from '../../common/services/random-byte-generator/random-byte-generator.service.js';
 import { GrantTypes } from '../../auth/grant-types/grant-type-implementation.js';
 
+export interface ClientRegistration {
+  /** Codes are only sent to one of these (exact match) */
+  redirectUris?: string[];
+  /** No secret; the client must use PKCE */
+  isPublic?: boolean;
+  /** Stored now, enforced once scopes are used (OAuth hardening decision 13) */
+  scopes?: string[];
+}
+
+export interface ClientRegistrationChanges {
+  addRedirectUris?: string[];
+  removeRedirectUris?: string[];
+  addScopes?: string[];
+  removeScopes?: string[];
+}
+
+/** `current` plus `add`, minus `remove`, without duplicates, in a stable order */
+const applyListChanges = (
+  current: string[],
+  add: string[] = [],
+  remove: string[] = [],
+): string[] => {
+  const removed = new Set(remove);
+  return [...new Set([...current, ...add])].filter(
+    (item) => !removed.has(item),
+  );
+};
+
 @Injectable()
 export class ClientRepository {
   constructor(
@@ -57,22 +85,60 @@ export class ClientRepository {
   }
 
   /**
-   * Generates new oauth client
+   * Generates new oauth client. A public client gets no secret.
    * @param name
    * @param grantType
+   * @param options redirect URIs it may receive codes on; whether it is public
    * @param transaction
    */
   public async create(
     name: string,
     grantType: GrantTypes,
+    {
+      redirectUris = [],
+      isPublic = false,
+      scopes = [],
+    }: ClientRegistration = {},
     transaction?: Transaction,
   ): Promise<ClientModel> {
     return this.clientModel
       .build()
       .setAttributes({
         name,
-        secret: this.randomByeGenerator.generateRandomByte(40).toString('hex'),
+        secret: isPublic
+          ? null
+          : this.randomByeGenerator.generateRandomByte(40).toString('hex'),
         grant_type: grantType,
+        redirect_uris: applyListChanges([], redirectUris),
+        is_public: isPublic,
+        scopes: applyListChanges([], scopes),
+      })
+      .save({ transaction });
+  }
+
+  /**
+   * Adds and removes registered redirect URIs and scopes (exact strings; duplicates ignored)
+   * @param client
+   * @param changes
+   * @param transaction
+   */
+  public updateRegistration(
+    client: ClientModel,
+    changes: ClientRegistrationChanges,
+    transaction?: Transaction,
+  ): Promise<ClientModel> {
+    return client
+      .setAttributes({
+        redirect_uris: applyListChanges(
+          client.redirect_uris,
+          changes.addRedirectUris,
+          changes.removeRedirectUris,
+        ),
+        scopes: applyListChanges(
+          client.scopes,
+          changes.addScopes,
+          changes.removeScopes,
+        ),
       })
       .save({ transaction });
   }

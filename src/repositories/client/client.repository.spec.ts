@@ -76,13 +76,21 @@ describe('ClientRepository', () => {
       .spyOn(randomByeGenerator, 'generateRandomByte')
       .mockReturnValue(Buffer.from(sample));
     expect(
-      await service.create('test', GrantTypes.ImplicitPassword, transaction),
+      await service.create(
+        'test',
+        GrantTypes.ImplicitPassword,
+        {},
+        transaction,
+      ),
     ).toEqual(client);
     expect(buildSpy).toHaveBeenCalled();
     expect(setAttributeSpy).toHaveBeenCalledWith({
       name: 'test',
       grant_type: GrantTypes.ImplicitPassword,
       secret: Buffer.from(sample).toString('hex'),
+      redirect_uris: [],
+      is_public: false,
+      scopes: [],
     });
     expect(generateSpy).toHaveBeenCalledWith(40);
     expect(saveSpy).toHaveBeenCalledWith({ transaction });
@@ -116,7 +124,7 @@ describe('ClientRepository', () => {
     const transaction = undefined;
 
     expect(
-      await service.findForIdAndSecret(client.id, client.secret, transaction),
+      await service.findForIdAndSecret(client.id, 'secret', transaction),
     ).toEqual(client);
 
     expect(findSpy).toHaveBeenCalledWith({
@@ -133,7 +141,7 @@ describe('ClientRepository', () => {
     const transaction = undefined;
 
     expect(
-      await service.findForIdAndSecret(client.id, client.secret, transaction),
+      await service.findForIdAndSecret(client.id, 'secret', transaction),
     ).toEqual(null);
 
     expect(findSpy).toHaveBeenCalledWith({

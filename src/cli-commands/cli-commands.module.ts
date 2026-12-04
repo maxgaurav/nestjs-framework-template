@@ -18,6 +18,8 @@ import { DropDatabaseCommand } from './commands/drop-database/drop-database.comm
 import { CreateDatabaseCommand } from './commands/create-database/create-database.command.js';
 import { GenerateOauthKeysCommand } from './commands/oauth/generate-private-keys/generate-oauth-keys.command.js';
 import { GenerateClientCommand } from './commands/oauth/generate-client/generate-client.command.js';
+import { UpdateClientCommand } from './commands/oauth/update-client/update-client.command.js';
+import { UpdateClientService } from './commands/oauth/update-client/update-client.service.js';
 import { SeederCommand } from './commands/seeder/seeder.command.js';
 import { MigratorFactoryService } from './services/migrator-factory/migrator-factory.service.js';
 import { GenerateAppSecretCommand } from './commands/generate-app-secret/generate-app-secret.command.js';
@@ -45,6 +47,7 @@ import { CommonModule } from '../common/common.module.js';
     CreateDatabaseService,
     GenerateOauthKeysService,
     GenerateClientService,
+    UpdateClientService,
     SeederService,
     RouteListCommand,
     MakeMigrationCommand,
@@ -55,6 +58,7 @@ import { CommonModule } from '../common/common.module.js';
     CreateDatabaseCommand,
     GenerateOauthKeysCommand,
     GenerateClientCommand,
+    UpdateClientCommand,
     SeederCommand,
   ],
 })

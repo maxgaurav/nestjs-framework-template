@@ -124,6 +124,7 @@ describe('AuthorizationController', () => {
     expect(createChallengeSpy).toHaveBeenCalledWith(
       user,
       authorizationDto.client_id,
+      authorizationDto.redirect_url,
       transaction,
     );
   });

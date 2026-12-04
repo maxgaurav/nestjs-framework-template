@@ -1,7 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ClientRepository } from '../../../../repositories/client/client.repository.js';
+import {
+  type ClientRegistration,
+  ClientRepository,
+} from '../../../../repositories/client/client.repository.js';
 import { GrantTypes } from '../../../../auth/grant-types/grant-type-implementation.js';
 import { UseCls } from 'nestjs-cls';
+import {
+  clientRegistrationProblems,
+  usesRedirectUris,
+} from '../../../../auth/helpers/client-registration-problems/client-registration-problems.js';
 
 @Injectable()
 export class GenerateClientService {
@@ -15,18 +22,39 @@ export class GenerateClientService {
     idGenerator: () => crypto.randomUUID(),
     setup: (cls) => cls.set('type', 'COMMAND'),
   })
-  public async generateClient(name: string, grantType: GrantTypes) {
+  public async generateClient(
+    name: string,
+    grantType: GrantTypes,
+    registration: ClientRegistration = {},
+  ) {
+    const problems = clientRegistrationProblems({ grantType, ...registration });
+    if (problems.length > 0) {
+      throw new Error(
+        `Invalid client registration:\n- ${problems.join('\n- ')}`,
+      );
+    }
+
     this.logger.debug('Generating client', 'CliCommandModule');
     this.logger.debug(`Name provided: ${name}`, 'CliCommandModule');
     this.logger.debug(`Grant Type provided: ${grantType}`, 'CliCommandModule');
-    const client = await this.clientRepo.create(name, grantType);
+    const client = await this.clientRepo.create(name, grantType, registration);
     this.logger.log(
       {
         clientId: client.id,
         clientSecret: client.secret,
         grantType: client.grant_type,
+        isPublic: client.is_public,
+        redirectUris: client.redirect_uris,
+        scopes: client.scopes,
       },
       'Client',
     );
+    if (usesRedirectUris(grantType) && client.redirect_uris.length === 0) {
+      this.logger.warn(
+        `The client has no redirect URIs and cannot start the authorization flow until one is added (oauth:client:update ${client.id} --add-redirect-uri <uri>)`,
+        'Client',
+      );
+    }
+    return client;
   }
 }

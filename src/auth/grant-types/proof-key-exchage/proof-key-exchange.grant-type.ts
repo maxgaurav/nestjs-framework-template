@@ -1,4 +1,7 @@
-import { GrantTypeImplementation } from '../grant-type-implementation.js';
+import {
+  GrantTypeImplementation,
+  GrantTypes,
+} from '../grant-type-implementation.js';
 import {
   Injectable,
   Scope,
@@ -28,10 +31,18 @@ export class ProofKeyExchangeGrantType implements GrantTypeImplementation {
     const result = await this.authorizationChallengeRepo.verifyChallenge(
       payload.code as string,
       payload.code_verifier as string,
+      // Optional with the current parameter names, so existing apps keep working; when sent it
+      // must be the client the code was issued to
+      payload.client_id,
     );
 
-    // A client revoked after the authorization step must not receive tokens
-    if (!result || result.client.is_revoked) {
+    // A client revoked after the authorization step, or no longer registered for PKCE, must not
+    // receive tokens
+    if (
+      !result ||
+      result.client.is_revoked ||
+      result.client.grant_type !== GrantTypes.PKCE
+    ) {
       const errors: ValidationError[] = [
         {
           property: 'code_verifier',

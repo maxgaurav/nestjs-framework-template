@@ -9,6 +9,9 @@ import { TransactionProviderService } from '../../transaction-manager/services/t
 import { createHash } from 'node:crypto';
 import { Buffer } from 'buffer';
 
+/** How long an authorization code can be redeemed; RFC 6749 §4.1.2 recommends 10 minutes at most */
+export const AUTHORIZATION_CODE_LIFETIME_MS = 10 * 60 * 1000;
+
 @Injectable()
 export class AuthorizationChallengeRepository {
   constructor(
@@ -30,7 +33,10 @@ export class AuthorizationChallengeRepository {
   public createWithPkceCodeChallenge(
     user: UserModel | number,
     client: ClientModel | string,
-    data: Pick<AuthorizationChallengeModel, 'challenge' | 'algorithm'>,
+    data: Pick<
+      AuthorizationChallengeModel,
+      'challenge' | 'algorithm' | 'redirect_uri'
+    >,
     transaction?: Transaction,
   ): Promise<AuthorizationChallengeModel> {
     return this.authorizationChallengeModel
@@ -38,6 +44,7 @@ export class AuthorizationChallengeRepository {
       .setAttributes({
         user_id: typeof user === 'number' ? user : user.id,
         client_id: typeof client === 'string' ? client : client.id,
+        expires_at: this.expiresAt(),
         ...data,
       })
       .save({ transaction });
@@ -55,9 +62,11 @@ export class AuthorizationChallengeRepository {
   public async verifyChallenge(
     code: string,
     codeVerifier: string,
+    clientId: string | null = null,
   ): Promise<AuthorizationChallengeModel | false> {
     const result = await this.consumeCode(code);
-    if (!result) {
+    // A client id, when the token request names one, must be the client the code was issued to
+    if (!result || (clientId !== null && result.client_id !== clientId)) {
       return false;
     }
 
@@ -104,20 +113,43 @@ export class AuthorizationChallengeRepository {
           { transaction, include: [UserModel, ClientModel] },
         );
         await challengeRecord?.destroy({ transaction });
-        return challengeRecord;
+        // An expired code is burned like a used one, and answers the same
+        return challengeRecord && !this.isExpired(challengeRecord)
+          ? challengeRecord
+          : null;
       },
     );
+  }
+
+  /**
+   * Codes from before expiry was recorded (no expires_at) expire relative to their creation
+   * @param challenge
+   */
+  public isExpired(challenge: AuthorizationChallengeModel): boolean {
+    const expiresAt =
+      challenge.expires_at ??
+      new Date(
+        new Date(challenge.created_at).getTime() +
+          AUTHORIZATION_CODE_LIFETIME_MS,
+      );
+    return Date.now() > new Date(expiresAt).getTime();
+  }
+
+  protected expiresAt(): Date {
+    return new Date(Date.now() + AUTHORIZATION_CODE_LIFETIME_MS);
   }
 
   /**
    * Creates authorization challenge for authorization grant type
    * @param user
    * @param client
+   * @param redirectUri the registered redirect URI the code is sent to
    * @param transaction
    */
   public createForAuthorizationCode(
     user: UserModel | number,
     client: ClientModel | string,
+    redirectUri: string,
     transaction?: Transaction,
   ): Promise<AuthorizationChallengeModel> {
     return this.authorizationChallengeModel
@@ -127,6 +159,8 @@ export class AuthorizationChallengeRepository {
         client_id: typeof client === 'string' ? client : client.id,
         challenge: '',
         algorithm: '',
+        redirect_uri: redirectUri,
+        expires_at: this.expiresAt(),
       })
       .save({ transaction });
   }
@@ -143,8 +177,14 @@ export class AuthorizationChallengeRepository {
   public async verifyWithClientId(
     code: string,
     clientId: string,
+    redirectUri: string | null = null,
   ): Promise<AuthorizationChallengeModel | false> {
     const result = await this.consumeCode(code);
-    return result && result.client_id === clientId ? result : false;
+    // A redirect URI, when the token request names one, must be the one the code was issued for
+    return result &&
+      result.client_id === clientId &&
+      (redirectUri === null || result.redirect_uri === redirectUri)
+      ? result
+      : false;
   }
 }

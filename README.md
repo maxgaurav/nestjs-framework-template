@@ -39,8 +39,17 @@ Health: `/health`.
 Create an OAuth client for your app:
 
 ```bash
-npm run app:command -- oauth:generate-client "My SPA" pkce
+npm run app:command -- oauth:generate-client "My SPA" pkce --public \
+  --redirect-uri https://app.example.com/callback \
+  --redirect-uri http://localhost:4200/callback
 ```
+
+An authorization code is only ever sent to a redirect URI registered for the client, compared
+exactly (no prefix, trailing slash or query variants). Register every URI the app uses: `https`,
+`http` only on `localhost` / `127.0.0.1` / `[::1]`, or a custom scheme for native apps
+(`com.example.app:/callback`). `--public` creates a client without a secret (SPAs and native apps;
+`pkce` only). `--scope <scope>` (repeatable) records scopes, which are not enforced yet. Change a
+client's URIs and scopes later with `oauth:client:update`.
 
 > **The `password` grant is deprecated.** It is kept only for apps migrating from older codebases
 > to this template and will be removed. Create `pkce` (or `authorization-code`) clients for new
@@ -70,7 +79,8 @@ Run with `npm run app:command -- <command>`; `--help` lists them all.
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `app:generate-secret [--show] [--force]`                                | Generate `APP_SECRET` into the env file. Replacing one logs out every session and invalidates values encrypted with it |
 | `oauth:generate-keys [--force]`                                         | Generate the RS256 key pair in `storage/`. Replacing it invalidates every issued token                                 |
-| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated)                                           |
+| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public` |
+| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (all repeatable)                        |
 | `database:create` / `database:drop`                                     | Create or drop the configured database                                                                                 |
 | `migration:make <name>`                                                 | Create a migration in `src/databases/migrations/`                                                                      |
 | `migration:run` / `migration:rollback [--till N]` / `migration:refresh` | Apply, roll back or re-run migrations                                                                                  |
