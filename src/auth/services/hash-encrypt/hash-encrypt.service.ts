@@ -1,16 +1,27 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
-import { hash, compare } from 'bcrypt';
+import { compare as compareBcrypt } from 'bcrypt';
 import {
+  argon2,
   createCipheriv,
   scrypt,
   createDecipheriv,
   hkdfSync,
   randomBytes,
+  timingSafeEqual,
 } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { promisify } from 'util';
 import { Buffer } from 'buffer';
-import { SystemConfig } from '../../../environment/environment-types.interface.js';
+import {
+  PasswordHashingConfig,
+  SystemConfig,
+} from '../../../environment/environment-types.interface.js';
+import {
+  type Argon2Parameters,
+  decodeArgon2Phc,
+  encodeArgon2Phc,
+  isWeakerThan,
+} from '../../helpers/argon2-phc/argon2-phc.js';
 
 const VERSION = 'v2';
 const IV_BYTES = 12;
@@ -42,11 +53,46 @@ export const deriveEncryptionKey = (secret: string): Buffer =>
     ),
   );
 
+const argon2Async = promisify(argon2);
+const SALT_BYTES = 16;
+const HASH_BYTES = 32;
+const BCRYPT = /^\$2[aby]\$\d{2}\$/;
+
+/** At most `limit` tasks at once; the rest wait in order */
+export class ConcurrencyLimit {
+  private active = 0;
+
+  private readonly waiting: Array<() => void> = [];
+
+  constructor(private readonly limit: number) {}
+
+  public async run<T>(task: () => Promise<T>): Promise<T> {
+    if (this.active >= this.limit) {
+      // The finishing task hands its slot over: `active` stays the same
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
+    } else {
+      this.active++;
+    }
+    try {
+      return await task();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) {
+        next();
+      } else {
+        this.active--;
+      }
+    }
+  }
+}
+
 @Injectable()
 export class HashEncryptService implements OnApplicationBootstrap {
-  protected saltRounds = 10;
-
   // All assigned in onApplicationBootstrap (configureConfig), before any request is served
+  private argon2Parameters!: Argon2Parameters;
+
+  private hashing!: ConcurrencyLimit;
+
   private key!: Buffer;
 
   private legacyIv!: Buffer;
@@ -60,20 +106,73 @@ export class HashEncryptService implements OnApplicationBootstrap {
   }
 
   /**
-   * Compares value and hash and returns true if match
+   * Whether `value` matches `hash`: an argon2id PHC string, or a bcrypt hash from before argon2
+   * (`$2a$` / `$2b$` / `$2y$`). Anything else never matches.
    * @param value
    * @param hash
    */
   public async checkHash(value: string, hash: string): Promise<boolean> {
-    return compare(value, hash);
+    const argon = decodeArgon2Phc(hash);
+    if (argon) {
+      const computed = await this.argon2id(
+        value,
+        argon.salt,
+        argon,
+        argon.hash.length,
+      );
+      return (
+        computed.length === argon.hash.length &&
+        timingSafeEqual(computed, argon.hash)
+      );
+    }
+    if (BCRYPT.test(hash)) {
+      return this.hashing.run(() => compareBcrypt(value, hash));
+    }
+    return false;
   }
 
   /**
-   * Returns hashed equivalent
+   * Hashes a password with argon2id and the configured parameters; returns the PHC string
    * @param value
    */
   public async createHash(value: string): Promise<string> {
-    return hash(value, this.saltRounds);
+    const salt = randomBytes(SALT_BYTES);
+    const hash = await this.argon2id(
+      value,
+      salt,
+      this.argon2Parameters,
+      HASH_BYTES,
+    );
+    return encodeArgon2Phc({ ...this.argon2Parameters, salt, hash });
+  }
+
+  /**
+   * Whether a stored hash should be replaced on the next successful sign-in: bcrypt, or argon2id
+   * weaker than the configured parameters
+   * @param hash
+   */
+  public needsRehash(hash: string): boolean {
+    const argon = decodeArgon2Phc(hash);
+    return argon === null || isWeakerThan(argon, this.argon2Parameters);
+  }
+
+  /** argon2id, at most `maxConcurrent` at once (each takes `memoryKiB` of memory) */
+  private argon2id(
+    message: string,
+    salt: Buffer,
+    { memoryKiB, passes, parallelism }: Argon2Parameters,
+    tagLength: number,
+  ): Promise<Buffer> {
+    return this.hashing.run(() =>
+      argon2Async('argon2id', {
+        message,
+        nonce: salt,
+        memory: memoryKiB,
+        passes,
+        parallelism,
+        tagLength,
+      }),
+    );
   }
 
   /**
@@ -165,5 +264,10 @@ export class HashEncryptService implements OnApplicationBootstrap {
     // Only for decryptLegacyCtr
     this.legacyIv = Buffer.from(encryptHexKey);
     this.legacyKey = (await promisify(scrypt)(secret, 'salt', 32)) as Buffer;
+
+    const { maxConcurrent, ...argon2Parameters } =
+      this.configService.getOrThrow<PasswordHashingConfig>('passwordHashing');
+    this.argon2Parameters = argon2Parameters;
+    this.hashing = new ConcurrencyLimit(maxConcurrent);
   }
 }

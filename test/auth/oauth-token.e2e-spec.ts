@@ -13,6 +13,7 @@ import { ClientModel } from '../../src/databases/models/oauth/client.model.js';
 import { HASH_SECRETS_SQL } from '../../src/databases/migrations/20261204011503-HashOauthClientSecrets.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
 import { getModelToken } from '@nestjs/sequelize';
+import { hash as hashBcrypt } from 'bcrypt';
 import { createHmac } from 'node:crypto';
 import { AuthService } from '../../src/auth/services/auth/auth.service.js';
 import { RefreshTokenRepoService } from '../../src/auth/services/oauth/refresh-token-repo/refresh-token-repo.service.js';
@@ -59,6 +60,38 @@ describe('OAuth token endpoints (e2e)', () => {
             refresh_token: expect.any(String),
           }),
         );
+      }));
+
+    it('upgrades a bcrypt password hash to argon2id on sign-in', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.ImplicitPassword);
+        const user = await userFactory(app, { password });
+        const bcryptHash = await hashBcrypt(password, 4);
+        await UserModel.update(
+          { password: bcryptHash },
+          { where: { id: user.id } },
+        );
+        const storedHash = async () =>
+          (await UserModel.findByPk(user.id, { rejectOnEmpty: true })).password;
+
+        // A wrong password never rehashes
+        await request(app.getHttpServer())
+          .post('/oauth/token')
+          .set('Accept', 'application/json')
+          .send({
+            grant_type: GrantTypes.ImplicitPassword,
+            client_id: client.id,
+            client_secret: client.plainSecret,
+            email: user.email,
+            password: 'Wrong-password-1',
+          })
+          .expect(HttpStatus.UNPROCESSABLE_ENTITY);
+        expect(await storedHash()).toEqual(bcryptHash);
+
+        await passwordGrant(client, user).expect(HttpStatus.CREATED);
+        expect(await storedHash()).toMatch(/^\$argon2id\$v=19\$/);
+        // ...and the new hash works
+        await passwordGrant(client, user).expect(HttpStatus.CREATED);
       }));
 
     it('marks successful and failed token responses as not cacheable', () =>

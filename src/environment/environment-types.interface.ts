@@ -103,3 +103,12 @@ export interface RateLimitConfig {
   /** Authorization page email and password steps, per submitted email */
   loginPerEmail: RateLimit;
 }
+
+/** argon2id password hashing (RFC 9106) */
+export interface PasswordHashingConfig {
+  memoryKiB: number;
+  passes: number;
+  parallelism: number;
+  /** Hashes computed at once per process; more wait */
+  maxConcurrent: number;
+}

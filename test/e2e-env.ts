@@ -17,3 +17,9 @@ for (const key of [
 ]) {
   process.env[key] ??= '100000/60';
 }
+// Cheap argon2 parameters so suites hash quickly; the explicit flag lifts the boot-time minimums,
+// which apply everywhere else
+process.env['ARGON2_ALLOW_BELOW_MINIMUM'] = 'true';
+process.env['ARGON2_MEMORY_KIB'] ??= '1024';
+process.env['ARGON2_PASSES'] ??= '1';
+process.env['ARGON2_PARALLELISM'] ??= '1';

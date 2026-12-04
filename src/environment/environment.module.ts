@@ -11,6 +11,7 @@ import { viewConfig } from './configs/view.js';
 import { storageConfig } from './configs/storage.js';
 import { corsConfig } from './configs/cors.js';
 import { rateLimitConfig } from './configs/rate-limit.js';
+import { passwordHashingConfig } from './configs/password-hashing.js';
 
 const envFileName = resolveEnvFilePath();
 
@@ -28,6 +29,7 @@ const envFileName = resolveEnvFilePath();
         storageConfig,
         corsConfig,
         rateLimitConfig,
+        passwordHashingConfig,
       ],
       envFilePath: envFileName,
       isGlobal: true,
