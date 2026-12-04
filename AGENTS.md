@@ -179,8 +179,10 @@ Pick the guard that matches the entry point (see `src/auth/guards/`):
 
 Emit create/update/delete events only via:
 
-1. **Repositories** after a successful write, or
-2. **Model lifecycle hooks** scheduling emission with `EventRegisterCallbackService` (`src/common/services/event-register-callback/event-register-callback.service.ts`).
+1. **Entity subscribers** (`<module>/subscribers/*.subscriber.ts`, e.g. `src/user/subscribers/user.subscriber.ts`): an `@Injectable()` implementing `EventSubscriber` that registers itself with `em.getEventManager().registerSubscriber(this)` in its constructor and is listed in the owning module's `providers`. `afterCreate` / `afterUpdate` / `afterDelete` run at flush, inside the transaction: never emit there, queue `eventEmitter.emitAsync(...)` with `EventRegisterCallbackService.registerEventCallBacks`. Decide transitions with `changedFields` / `changedTo` (`src/databases/subscribers/change-set.ts`).
+2. **Repositories**, for bulk native writes (`nativeUpdate`, `nativeDelete`, `insertMany`), which do not reach subscribers.
+
+Entity hooks (`@BeforeCreate`, `@BeforeUpdate`) are for pure entity logic without services (normalising a value, a default).
 
 When after-commit emission is required, register it with `registerEventCallBacks(callback)` inside the managed transaction. Outside one, callbacks run immediately; the returned executioner only gives access to the result (no need to call it). Failing callbacks are logged, never unhandled.
 
