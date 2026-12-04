@@ -42,6 +42,9 @@ import { AppendFormActionHeaderInterceptor } from '../../interceptors/append-for
 import { AuthorizationChallengeModel } from '../../../databases/models/oauth/authorization-challenge.model.js';
 import { MapUserToSessionInterceptor } from '../../interceptors/map-user-to-session/map-user-to-session.interceptor.js';
 
+/** The sign-in form must be completed within this time (the form token expires) */
+export const AUTHORIZATION_FORM_TOKEN_TTL_MS = 30 * 60 * 1000;
+
 @ApiExcludeController()
 @Controller('oauth/authorization')
 export class AuthorizationController {
@@ -59,7 +62,9 @@ export class AuthorizationController {
   })
   public async showLogin(@Query() grantContent: AuthorizationDto) {
     return {
-      token: await this.hashEncrypt.encrypt(JSON.stringify(grantContent)),
+      token: await this.hashEncrypt.encrypt(JSON.stringify(grantContent), {
+        ttlMs: AUTHORIZATION_FORM_TOKEN_TTL_MS,
+      }),
     };
   }
 

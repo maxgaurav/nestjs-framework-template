@@ -1,6 +1,9 @@
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { Test, TestingModule } from '@nestjs/testing';
-import { AuthorizationController } from './authorization.controller.js';
+import {
+  AUTHORIZATION_FORM_TOKEN_TTL_MS,
+  AuthorizationController,
+} from './authorization.controller.js';
 import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
 import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
@@ -62,7 +65,9 @@ describe('AuthorizationController', () => {
       .mockReturnValue(Promise.resolve('sample'));
 
     expect(await controller.showLogin(token)).toEqual({ token: 'sample' });
-    expect(encryptSpy).toHaveBeenCalledWith(JSON.stringify(token));
+    expect(encryptSpy).toHaveBeenCalledWith(JSON.stringify(token), {
+      ttlMs: AUTHORIZATION_FORM_TOKEN_TTL_MS,
+    });
   });
 
   it('should verify pkce challenge for pkce grant type', async () => {
