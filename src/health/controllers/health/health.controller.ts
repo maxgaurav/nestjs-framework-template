@@ -5,6 +5,7 @@ import {
   HealthCheckService,
   HealthIndicatorFunction,
   MemoryHealthIndicator,
+  MikroOrmHealthIndicator,
   SequelizeHealthIndicator,
 } from '@nestjs/terminus';
 import { ConfigService } from '@nestjs/config';
@@ -26,6 +27,7 @@ export class HealthController {
     private memoryHealth: MemoryHealthIndicator,
     private configService: ConfigService,
     private sequelizeHealthCheck: SequelizeHealthIndicator,
+    private mikroOrmHealthCheck: MikroOrmHealthIndicator,
     @InjectConnection(ConnectionNames.DefaultConnection)
     private defaultConnection: Sequelize,
     private processMessaging: ProcessMessagingService,
@@ -38,12 +40,15 @@ export class HealthController {
   @HealthCheck()
   public check() {
     const systemConfig = this.configService.getOrThrow<SystemConfig>('system');
+    const databaseKey = `database-${ConnectionNames.DefaultConnection}`;
+    // Both connections report under one key, so the response keeps its shape; the Sequelize
+    // check goes with Sequelize (phase 09 of the MikroORM migration)
     const checks: HealthIndicatorFunction[] = [
+      () => this.mikroOrmHealthCheck.pingCheck(databaseKey),
       () =>
-        this.sequelizeHealthCheck.pingCheck(
-          `database-${ConnectionNames.DefaultConnection}`,
-          { connection: this.defaultConnection },
-        ),
+        this.sequelizeHealthCheck.pingCheck(databaseKey, {
+          connection: this.defaultConnection,
+        }),
     ];
 
     if (systemConfig.checkMemory) {
