@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { hkdfSync } from 'node:crypto';
 import { join } from 'node:path';
 import { StorageConfig } from '../environment-types.interface.js';
 
@@ -18,10 +18,18 @@ const signingKeys = (): string[] => {
     return keys;
   }
 
+  // HKDF-SHA-512, not a plain hash of the secret. @nestjs/storage signs links with HMAC-SHA-256
+  // (not configurable); a 64-byte key covers its block size.
   return [
-    createHash('sha256')
-      .update(`storage-signing:${process.env['APP_SECRET']}`)
-      .digest('hex'),
+    Buffer.from(
+      hkdfSync(
+        'sha512',
+        process.env['APP_SECRET'],
+        'nestjs-template:storage-signing',
+        'storage-signing:v2',
+        64,
+      ),
+    ).toString('hex'),
   ];
 };
 

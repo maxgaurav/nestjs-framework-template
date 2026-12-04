@@ -1,6 +1,6 @@
 # 10 — Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM
 
-**Status: in progress** (AES-256-GCM and argon2id done; RSA, other hashes and docs open). Runs **before** the MikroORM migration, right after phase 02a (README,
+**Status: in progress** (AES-256-GCM, argon2id and other hashes done; RSA and docs open). Runs **before** the MikroORM migration, right after phase 02a (README,
 order). It only needs phase 02a (hashed client secrets).
 
 Goal: stronger algorithms everywhere the server signs, hashes or encrypts, without logging everyone
@@ -79,8 +79,8 @@ being detected.
 
 ### Other hashes
 
-- [ ] Client secrets: SHA-512 (phase 02a uses it already; check).
-- [ ] Storage signing key: derive with HKDF-SHA-512 instead of SHA-256. Check which HMAC
+- [x] Client secrets: SHA-512 (phase 02a uses it already; check).
+- [x] Storage signing key: derive with HKDF-SHA-512 instead of SHA-256. Check which HMAC
       `@nestjs/storage` signs links with and raise it to SHA-512 if it is an option. Existing signed
       links stop working after deploy (they are short-lived); note it.
 
@@ -173,3 +173,15 @@ improvising.
 - Unit specs for `HashEncryptService` and `AuthService` now bootstrap the service with cheap
   parameters; the old bcrypt `createHash` assertions became argon2id ones (intended change).
 - Checks: build, typecheck, lint pass; `npm test` 324 passed; `npm run test:e2e` 96 passed.
+
+### Part 3: other hashes (2026-12-04, committed)
+
+- Client secrets: SHA-512 with a constant-time compare since phase 02a; checked, nothing to change.
+- Storage signing key (`src/environment/configs/storage.ts`, used when `STORAGE_SIGNING_KEYS` is
+  not set): HKDF-SHA-512 over `APP_SECRET` (salt `nestjs-template:storage-signing`, info
+  `storage-signing:v2`, 64 bytes) instead of SHA-256 over a prefixed secret.
+- `@nestjs/storage` signs links with HMAC-SHA-256 and does not let the algorithm be chosen
+  (`url-signer.util.js`, `mac`), so it stays. HMAC-SHA-256 is sound; the plan said to raise it
+  only if it is an option.
+- Deploy note: signed links issued before the deploy stop working (they are short-lived).
+- Checks: signed-file and upload e2e suites pass (11 tests).
