@@ -1,6 +1,7 @@
 export abstract class Seeder {
   /**
-   * Main seed action
+   * Main seed action. Runs in a managed transaction of its own: use repositories, no
+   * EntityManager or transaction to pass around.
    */
   public abstract seed(): Promise<boolean>;
 

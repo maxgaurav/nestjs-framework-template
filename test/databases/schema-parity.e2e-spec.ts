@@ -5,8 +5,10 @@ import { resolveEnvFilePath } from '../../src/helpers/utils/check-env-file.js';
 import { databaseConfig } from '../../src/environment/configs/databases.js';
 import { ConnectionNames } from '../../src/databases/connection-names.js';
 import { DatabaseConfigService } from '../../src/databases/services/database-config/database-config.service.js';
-import { sequelizeOptionsFor } from '../../src/databases/services/sequelize-config/sequelize-config.service.js';
-import { buildMigrator } from '../../src/cli-commands/services/migrator-factory/migrator-factory.service.js';
+import {
+  buildMigrator,
+  migrationConnectionOptions,
+} from '../../src/cli-commands/services/migrator-factory/migrator-factory.service.js';
 import type { ConfigService } from '@nestjs/config';
 
 /**
@@ -36,10 +38,7 @@ describe('Entity and migration schema parity (e2e)', () => {
     // Created through the maintenance database
     await orm.schema.ensureDatabase();
 
-    const sequelize = new Sequelize({
-      ...sequelizeOptionsFor(ConnectionNames.DefaultConnection, config),
-      logging: false,
-    });
+    const sequelize = new Sequelize(migrationConnectionOptions(config));
     try {
       await buildMigrator(sequelize, config.migrationDirectory).up();
     } finally {

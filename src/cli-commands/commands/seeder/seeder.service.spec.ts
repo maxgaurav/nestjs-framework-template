@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { SeederService } from './seeder.service.js';
 import { ModuleRef } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
+import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 
 describe('SeederService', () => {
   let service: SeederService;
@@ -18,6 +19,7 @@ describe('SeederService', () => {
           provide: Logger,
           useValue: console,
         },
+        { provide: TransactionProviderService, useValue: {} },
       ],
     }).compile();
 

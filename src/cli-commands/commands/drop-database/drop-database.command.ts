@@ -1,13 +1,13 @@
 import { Command, CommandRunner } from 'nest-commander';
-import { DropDatabaseService } from './drop-database.service.js';
+import { DatabaseAdminService } from '../../services/database-admin/database-admin.service.js';
 
 @Command({ name: 'database:drop', description: 'Drop the database' })
 export class DropDatabaseCommand extends CommandRunner {
-  constructor(private readonly service: DropDatabaseService) {
+  constructor(private readonly databases: DatabaseAdminService) {
     super();
   }
 
   async run(): Promise<void> {
-    await this.service.dropDatabase();
+    await this.databases.drop();
   }
 }

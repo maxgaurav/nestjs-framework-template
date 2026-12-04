@@ -142,7 +142,7 @@ Sequelize and MikroORM **run side by side** from phase 02 until phase 09 removes
 | 05  | [Repositories and call sites](./05-repositories.md)                                | 04                             | ✅           |
 | 06  | [Pagination and query helpers](./06-pagination-and-query-helpers.md)               | 05                             | ✅           |
 | 07  | [Entity events](./07-entity-events.md)                                             | 05                             | ✅           |
-| 08  | [Database CLI next to the unchanged migrations](./08-migrations-and-cli.md)        | 03                             | ⬜           |
+| 08  | [Database CLI next to the unchanged migrations](./08-migrations-and-cli.md)        | 03                             | ✅           |
 | 09  | [Remove Sequelize](./09-remove-sequelize.md)                                       | 05–08                          | ⬜           |
 | 10  | [AGENTS.md, CI and final verification](./10-docs-ci-verification.md)               | all                            | ⬜           |
 
@@ -220,7 +220,7 @@ Phases 06, 07 and 08 are independent of each other.
 | Read-replica config defaults the port to **3306** (MySQL) for a PostgreSQL connection (`readWriteClusterSettings`, both `write` and `read`)                                                                              | Fixed in phase 02 (default 5432; a replica's other fields default to the primary's) |
 | `PaginationResource.itemCount` is the page size, not the number of items returned                                                                                                                                        | Kept as-is for API compatibility (decision 8); noted for a versioned fix            |
 | `RefreshTokenRepoService.consumeToken` deletes the old access token in `Promise.all` alongside the inserts                                                                                                               | Becomes ordered Unit-of-Work changes in phase 05                                    |
-| `database:create` runs `CREATE DATABASE` over a connection **to the database it is creating**, so it always fails on a fresh checkout ("database … does not exist", exit 1). AGENTS.md lists it as a fresh-checkout step | Fix in phase 08 (connect to the `postgres` maintenance database)                    |
+| `database:create` runs `CREATE DATABASE` over a connection **to the database it is creating**, so it always fails on a fresh checkout ("database … does not exist", exit 1). AGENTS.md lists it as a fresh-checkout step | Fixed in phase 08 (connects to the `postgres` maintenance database)                 |
 
 ## Follow-ups (out of scope)
 

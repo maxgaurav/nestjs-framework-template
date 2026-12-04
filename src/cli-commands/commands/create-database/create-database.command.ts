@@ -1,13 +1,17 @@
 import { Command, CommandRunner } from 'nest-commander';
-import { CreateDatabaseService } from './create-database.service.js';
+import { DatabaseAdminService } from '../../services/database-admin/database-admin.service.js';
 
-@Command({ name: 'database:create', description: 'Create the database' })
+@Command({
+  name: 'database:create',
+  description:
+    'Create the database (through the postgres maintenance database)',
+})
 export class CreateDatabaseCommand extends CommandRunner {
-  constructor(private readonly service: CreateDatabaseService) {
+  constructor(private readonly databases: DatabaseAdminService) {
     super();
   }
 
   async run(): Promise<void> {
-    await this.service.createDatabase();
+    await this.databases.create();
   }
 }
