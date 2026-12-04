@@ -15,11 +15,12 @@ import { WebGuard } from './guards/web/web.guard.js';
 import { IntendManagerService } from '../session-manager/services/intend-manager/intend-manager.service.js';
 import { JwtTokenManagerService } from './services/jwt-token-manager/jwt-token-manager.service.js';
 import { JwtModule } from '@nestjs/jwt';
-import { AccessTokenService } from './strategies/access-token/access-token.service.js';
+import { TokenRequestService } from './services/token-request/token-request.service.js';
+import { AuthorizationCompletionService } from './services/authorization-completion/authorization-completion.service.js';
 import { OauthController } from './controllers/oauth/oauth.controller.js';
 import { AccessTokenRepoService } from './services/oauth/access-token-repo/access-token-repo.service.js';
 import { RefreshTokenRepoService } from './services/oauth/refresh-token-repo/refresh-token-repo.service.js';
-import { AuthorizationLoginStrategy } from './strategies/authorization-login-strategy/authorization-login.strategy.js';
+import { AuthorizationLoginService } from './services/authorization-login/authorization-login.service.js';
 import { AuthorizationRedirector } from './redirections/authorization/authorization.redirector.js';
 import { ImplicitPasswordGrantType } from './grant-types/implicit-password/implicit-password.grant-type.js';
 import { ClientIdExistsValidator } from './validators/client-id-exists/client-id-exists.validator.js';
@@ -48,10 +49,11 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     WebGuard,
     IntendManagerService,
     JwtTokenManagerService,
-    AccessTokenService,
+    TokenRequestService,
+    AuthorizationCompletionService,
     AccessTokenRepoService,
     RefreshTokenRepoService,
-    AuthorizationLoginStrategy,
+    AuthorizationLoginService,
     AuthorizationRedirector,
     ImplicitPasswordGrantType,
     ClientIdExistsValidator,

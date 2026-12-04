@@ -1,3 +1,4 @@
+import { LoginAccessTokenGuard } from '../../guards/login-access-token/login-access-token.guard.js';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -67,6 +68,9 @@ describe('OauthController', () => {
     })
       // Rate limits are covered end to end (test/auth/rate-limit.e2e-spec.ts)
       .overrideGuard(ThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      // Sign-in guards are covered end to end
+      .overrideGuard(LoginAccessTokenGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

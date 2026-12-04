@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { Request } from 'express';
-import { UserModel } from '../../../databases/models/user.model.js';
 import { randomUUID } from 'node:crypto';
 
 @Injectable()
@@ -23,7 +22,7 @@ export class ContextInterceptor implements NestInterceptor {
     (request.body as { __CONTEXT: unknown }).__CONTEXT = {
       params: request.params,
       query: request.query,
-      user: request.user ? (request.user as UserModel).id : null,
+      user: request.user ? request.user.id : null,
       id: randomUUID(),
     };
 

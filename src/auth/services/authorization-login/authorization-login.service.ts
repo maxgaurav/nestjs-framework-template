@@ -3,29 +3,26 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { PassportStrategy } from '@nestjs/passport';
-import { Strategy } from 'passport-custom';
 import { UserModel } from '../../../databases/models/user.model.js';
-import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
+import { HashEncryptService } from '../hash-encrypt/hash-encrypt.service.js';
 import { AuthorizationDto } from '../../dtos/authorization.dto.js';
 import type { Request } from 'express';
 import { LoginDto } from '../../dtos/login.dto.js';
 import { plainToInstance } from 'class-transformer';
 import { validateOrReject } from 'class-validator';
-import { AuthService } from '../../services/auth/auth.service.js';
+import { AuthService } from '../auth/auth.service.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
 
+/**
+ * Signs a user in on the authorization page's password step: decrypts the form token (what was
+ * requested) and checks the credentials (who the user is). Called by AuthorizationGuard.
+ */
 @Injectable()
-export class AuthorizationLoginStrategy extends PassportStrategy(
-  Strategy,
-  'oauthAuthorization',
-) {
+export class AuthorizationLoginService {
   constructor(
     protected hashEncrypt: HashEncryptService,
     protected auth: AuthService,
-  ) {
-    super();
-  }
+  ) {}
 
   /**
    * Validates the request content for oauth authorization login

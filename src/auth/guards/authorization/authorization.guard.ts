@@ -1,54 +1,22 @@
-import {
-  ExecutionContext,
-  CanActivate,
-  Injectable,
-  UnauthorizedException,
-  UnprocessableEntityException,
-  ValidationError,
-} from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
+import { Injectable } from '@nestjs/common';
+import type { Request } from 'express';
+import { CredentialsGuard } from '../credentials/credentials.guard.js';
+import { AuthorizationLoginService } from '../../services/authorization-login/authorization-login.service.js';
 
+type SignIn = Awaited<ReturnType<AuthorizationLoginService['validate']>>;
+
+/** The authorization page's password step: the user and the request become `request.authorizationSignIn` */
 @Injectable()
-export class AuthorizationGuard
-  extends AuthGuard('oauthAuthorization')
-  implements CanActivate
-{
-  /**
-   * Handle main request
-   * @param err
-   * @param user
-   * @param info
-   * @param context
-   * @param status
-   */
-  public override handleRequest(
-    err: any,
-    user: any,
-    info: any,
-    context: ExecutionContext,
-    status?: any,
-  ) {
-    if (err || !user) {
-      const errors: ValidationError[] = [
-        {
-          property: 'credentials',
-          constraints: {
-            credentials: 'Credentials are invalid',
-          },
-          children: [],
-        },
-      ];
+export class AuthorizationGuard extends CredentialsGuard<SignIn> {
+  constructor(private readonly login: AuthorizationLoginService) {
+    super();
+  }
 
-      if (err instanceof UnauthorizedException) {
-        throw new UnprocessableEntityException(errors);
-      }
+  protected override resolve(request: Request): Promise<SignIn> {
+    return this.login.validate(request);
+  }
 
-      /* istanbul ignore else */
-      if (err instanceof UnprocessableEntityException) {
-        throw err;
-      }
-    }
-    // oxlint-disable-next-line typescript/no-unsafe-return -- passport AuthGuard.handleRequest returns any
-    return super.handleRequest(err, user, info, context, status);
+  protected override store(request: Request, result: SignIn): void {
+    request.authorizationSignIn = result;
   }
 }

@@ -1,3 +1,4 @@
+import { TokenGrant } from '../../decorators/token-grant.decorator.js';
 import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import { TOKEN_ONLY } from '../../rate-limits/sign-in-throttlers.js';
 import { Controller, Post, UseGuards, UseInterceptors } from '@nestjs/common';
@@ -5,7 +6,6 @@ import { LoginAccessTokenGuard } from '../../guards/login-access-token/login-acc
 import { AccessTokenRepoService } from '../../services/oauth/access-token-repo/access-token-repo.service.js';
 import { RefreshTokenRepoService } from '../../services/oauth/refresh-token-repo/refresh-token-repo.service.js';
 import { TransactionInterceptor } from '../../../transaction-manager/interceptors/transaction/transaction.interceptor.js';
-import { AuthUser } from '../../decorators/auth-user.decorator.js';
 import { AccessTokenModel } from '../../../databases/models/oauth/access-token.model.js';
 import type { GrantTypeResult } from '../../grant-types/grant-type-implementation.js';
 import { ReqTransaction } from '../../../transaction-manager/decorators/transaction.decorator.js';
@@ -83,7 +83,7 @@ export class OauthController {
     messageAfter: 'Oauth2: Generated tokens and returning response',
   })
   public async token(
-    @AuthUser() grant: GrantTypeResult,
+    @TokenGrant() grant: GrantTypeResult,
     @ReqTransaction() transaction?: Transaction,
   ): Promise<BearerTokenResult> {
     const accessTokenExpiration = this.accessTokenExpiration();

@@ -1,3 +1,4 @@
+import { AuthorizationSignIn } from '../../decorators/authorization-sign-in.decorator.js';
 import {
   Body,
   Controller,
@@ -23,13 +24,11 @@ import { AuthorizationRedirector } from '../../redirections/authorization/author
 import { AuthorizationGuard } from '../../guards/authorization/authorization.guard.js';
 import { RedirectRouteInterceptor } from '../../../common/interceptors/redirect-route/redirect-route.interceptor.js';
 import { TransactionInterceptor } from '../../../transaction-manager/interceptors/transaction/transaction.interceptor.js';
-import { AuthUser } from '../../decorators/auth-user.decorator.js';
 import { UserModel } from '../../../databases/models/user.model.js';
 import { ReqTransaction } from '../../../transaction-manager/decorators/transaction.decorator.js';
 import { Transaction } from 'sequelize';
-import { GrantTypes } from '../../grant-types/grant-type-implementation.js';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
-import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
+import { AuthorizationCompletionService } from '../../services/authorization-completion/authorization-completion.service.js';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { PasswordDto } from '../../dtos/password.dto.js';
 import { randomUUID } from 'node:crypto';
@@ -50,7 +49,7 @@ export const AUTHORIZATION_FORM_TOKEN_TTL_MS = 30 * 60 * 1000;
 export class AuthorizationController {
   constructor(
     protected readonly hashEncrypt: HashEncryptService,
-    protected readonly authorizationChallengeRepo: AuthorizationChallengeRepository,
+    protected readonly authorizationCompletion: AuthorizationCompletionService,
   ) {}
 
   @UseFilters(AuthorizationRequestErrorFilter)
@@ -60,7 +59,15 @@ export class AuthorizationController {
   @LoggingDecorator({
     messageBefore: 'Starting Authorization server with entry login flow',
   })
-  public async showLogin(@Query() grantContent: AuthorizationDto) {
+  public async showLogin(
+    @Query() grantContent: AuthorizationDto,
+    @SessionDecorator() session: Session & Partial<SessionData>,
+  ) {
+    // Read by later steps after redirects (MFA, Google, magic link); cleared when a code is issued
+    session.authorizationRequest = {
+      request: grantContent,
+      createdAt: Date.now(),
+    };
     return {
       token: await this.hashEncrypt.encrypt(JSON.stringify(grantContent), {
         ttlMs: AUTHORIZATION_FORM_TOKEN_TTL_MS,
@@ -146,7 +153,7 @@ export class AuthorizationController {
       'Oauth2: Authorization successful for credentials and grant type. Redirecting back with redirect url',
   })
   public async processLoginAttempt(
-    @AuthUser()
+    @AuthorizationSignIn()
     {
       user,
       authorization,
@@ -154,31 +161,16 @@ export class AuthorizationController {
       user: UserModel;
       authorization: AuthorizationDto;
     },
+    @SessionDecorator() session: Session & Partial<SessionData>,
     @ReqTransaction() transaction?: Transaction,
   ): Promise<AuthorizationChallengeModel> {
-    switch (authorization.grant_type) {
-      case GrantTypes.PKCE:
-        return this.authorizationChallengeRepo.createWithPkceCodeChallenge(
-          user,
-          authorization.client_id,
-          {
-            challenge: authorization.code_challenge as string,
-            algorithm: authorization.algorithm as string,
-            redirect_uri: authorization.redirect_url,
-          },
-          transaction,
-        );
-      case GrantTypes.AuthorizationCode:
-        return this.authorizationChallengeRepo.createForAuthorizationCode(
-          user,
-          authorization.client_id,
-          authorization.redirect_url,
-          transaction,
-        );
-      default:
-        throw new Error(
-          `Grant type ${authorization.grant_type} is not allowed in authorization flow`,
-        );
-    }
+    const challenge = await this.authorizationCompletion.complete(
+      user,
+      authorization,
+      transaction,
+    );
+    // The request is done: a code is issued for it
+    session.authorizationRequest = undefined;
+    return challenge;
   }
 }

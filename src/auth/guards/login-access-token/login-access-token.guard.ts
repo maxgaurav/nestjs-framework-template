@@ -1,54 +1,21 @@
-import {
-  ExecutionContext,
-  CanActivate,
-  Injectable,
-  UnauthorizedException,
-  UnprocessableEntityException,
-  ValidationError,
-} from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
+import { Injectable } from '@nestjs/common';
+import type { Request } from 'express';
+import { CredentialsGuard } from '../credentials/credentials.guard.js';
+import { TokenRequestService } from '../../services/token-request/token-request.service.js';
+import type { GrantTypeResult } from '../../grant-types/grant-type-implementation.js';
 
+/** `POST /oauth/token`: the grant's result (user and client) becomes `request.tokenGrant` */
 @Injectable()
-export class LoginAccessTokenGuard
-  extends AuthGuard('accessToken')
-  implements CanActivate
-{
-  /**
-   * Handle main request
-   * @param err
-   * @param user
-   * @param info
-   * @param context
-   * @param status
-   */
-  public override handleRequest(
-    err: any,
-    user: any,
-    info: any,
-    context: ExecutionContext,
-    status?: any,
-  ) {
-    if (err || !user) {
-      const errors: ValidationError[] = [
-        {
-          property: 'credentials',
-          constraints: {
-            credentials: 'Credentials are invalid',
-          },
-          children: [],
-        },
-      ];
+export class LoginAccessTokenGuard extends CredentialsGuard<GrantTypeResult> {
+  constructor(private readonly tokenRequest: TokenRequestService) {
+    super();
+  }
 
-      if (err instanceof UnauthorizedException) {
-        throw new UnprocessableEntityException(errors);
-      }
+  protected override resolve(request: Request): Promise<GrantTypeResult> {
+    return this.tokenRequest.validate(request);
+  }
 
-      /* istanbul ignore else */
-      if (err instanceof UnprocessableEntityException) {
-        throw err;
-      }
-    }
-    // oxlint-disable-next-line typescript/no-unsafe-return -- passport AuthGuard.handleRequest returns any
-    return super.handleRequest(err, user, info, context, status);
+  protected override store(request: Request, result: GrantTypeResult): void {
+    request.tokenGrant = result;
   }
 }
