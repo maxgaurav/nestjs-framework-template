@@ -1,9 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "typescript",
-    "unicorn"
-  ],
+  "plugins": ["typescript", "unicorn"],
   "categories": {
     "correctness": "off"
   },
@@ -15,13 +12,7 @@
     "node": true,
     "es2024": true
   },
-  "ignorePatterns": [
-    "dist",
-    "coverage",
-    "storage",
-    "node_modules",
-    "src/paginate-overwrite/services/overwrite-paginate.service.ts"
-  ],
+  "ignorePatterns": ["dist", "coverage", "storage", "node_modules"],
   "rules": {
     "constructor-super": "error",
     "for-direction": "error",
@@ -121,16 +112,26 @@
     "typescript/restrict-plus-operands": "error",
     "typescript/restrict-template-expressions": "error",
     "typescript/triple-slash-reference": "error",
-    "typescript/unbound-method": "error"
+    "typescript/unbound-method": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "sequelize",
+            "message": "Sequelize and umzug run the migrations only; app code uses MikroORM (repositories, EntityManager)."
+          },
+          {
+            "name": "umzug",
+            "message": "Sequelize and umzug run the migrations only; app code uses MikroORM (repositories, EntityManager)."
+          }
+        ]
+      }
+    ]
   },
   "overrides": [
     {
-      "files": [
-        "**/*.ts",
-        "**/*.tsx",
-        "**/*.mts",
-        "**/*.cts"
-      ],
+      "files": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
       "rules": {
         "constructor-super": "off",
         "getter-return": "off",
@@ -156,15 +157,8 @@
       }
     },
     {
-      "files": [
-        "**/*.spec.ts",
-        "test/**/*.ts"
-      ],
-      "plugins": [
-        "typescript",
-        "unicorn",
-        "vitest"
-      ],
+      "files": ["**/*.spec.ts", "test/**/*.ts"],
+      "plugins": ["typescript", "unicorn", "vitest"],
       "env": {
         "vitest": true
       },
@@ -181,11 +175,20 @@
       }
     },
     {
-      "files": [
-        "src/databases/migrations/**/*.ts"
-      ],
+      "files": ["src/databases/migrations/**/*.ts"],
       "rules": {
         "typescript/require-await": "off"
+      }
+    },
+    {
+      "files": [
+        "src/databases/migrations/**/*.ts",
+        "src/cli-commands/services/migrator-factory/**/*.ts",
+        "src/cli-commands/commands/make-migration/**/*.ts",
+        "test/databases/schema-parity.e2e-spec.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
       }
     }
   ]
