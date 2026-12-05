@@ -1,4 +1,4 @@
-import type { AuthorizationOutcome } from '../../services/authorization-sign-in/authorization-sign-in.service.js';
+import type { AuthorizationOutcome } from '../services/authorization-sign-in/authorization-sign-in.service.js';
 
 /**
  * Not a failure: the authorization page skips its form (silent login). Thrown so the page's

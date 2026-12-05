@@ -22,7 +22,7 @@
 
 ## Layout
 
-- Prefer **folder-per-class**: `name/name.kind.ts` (e.g. `web/web.guard.ts`, `user/user.service.ts`).
+- **Folder-per-class only for a file with its own unit test**: `name/name.kind.ts` next to `name/name.kind.spec.ts` (e.g. `web/web.guard.ts`). A new service, controller or mailable **without** a unit test is a flat file inside a grouping directory (e.g. `src/mail/mailables/welcome.mail.ts`, `src/<module>/services/user.service.ts`), not a folder of its own. Existing folder-per-class files stay as they are; move a file into its own folder when it gets a spec.
 - Feature code lives under the owning module (`src/<module>/`). Cross-cutting modules may be `@Global()` (`CommonModule`, `AuthModule`, `TransactionManagerModule`, `RepositoriesModule`, etc.).
 - Prefer matching patterns already in this repo; keep changes focused on the task.
 
@@ -233,7 +233,7 @@ API controllers must not return raw unshaped entities to clients.
 ## Mail
 
 - Send through `MailService.send(MailableClass, { to, data })` (thin facade over `@nestjs/mail`); `MailService.render(...)` builds a message without sending.
-- One Mailable class per email under `src/mail/mailables/<name>/<name>.mail.ts`, implementing `Mailable<TData>` and returning `{ subject, template: 'emails/<name>', context }`. Register it in `MailModule` providers.
+- One Mailable class per email, flat: `src/mail/mailables/<name>.mail.ts` (a folder of its own only when it gets a unit test, see "Layout"), implementing `Mailable<TData>` and returning `{ subject, template: 'emails/<name>', context }`. Register it in `MailModule` providers.
 - Templates are Twig under `views/emails/`, rendered by `TwigTemplateEngine`, so template functions such as `url()` work. The text part is derived from the HTML.
 - `MAIL_DRIVER`: `smtp` | `log` (prints, delivers nothing) | `memory` (tests). `MAIL_FROM_ADDRESS` must be a full address (validated at boot).
 - Mail that must only go out after a commit is sent from a listener scheduled with `EventRegisterCallbackService.registerEventCallBacks(callback)` inside the managed transaction. No outbox/queue.

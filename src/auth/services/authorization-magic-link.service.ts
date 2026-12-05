@@ -1,19 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { UserRepository } from '../../../repositories/user/user.repository.js';
-import { MagicLinkRepository } from '../../../repositories/magic-link/magic-link.repository.js';
-import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
-import { EventRegisterCallbackService } from '../../../common/services/event-register-callback/event-register-callback.service.js';
-import { UrlBuilderService } from '../../../url-management/services/url-builder/url-builder.service.js';
-import { SystemEvents } from '../../../system-events/system-events.js';
-import { MagicLinkRequestedEvent } from '../../events/magic-link-requested.event.js';
-import { SignInExpiredError } from '../../errors/sign-in-expired/sign-in-expired.error.js';
+import { UserRepository } from '../../repositories/user/user.repository.js';
+import { MagicLinkRepository } from '../../repositories/magic-link/magic-link.repository.js';
+import { TransactionProviderService } from '../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
+import { EventRegisterCallbackService } from '../../common/services/event-register-callback/event-register-callback.service.js';
+import { UrlBuilderService } from '../../url-management/services/url-builder/url-builder.service.js';
+import { SystemEvents } from '../../system-events/system-events.js';
+import { MagicLinkRequestedEvent } from '../events/magic-link-requested.event.js';
+import { SignInExpiredError } from '../errors/sign-in-expired/sign-in-expired.error.js';
 import {
   AuthorizationSignInService,
   type AuthorizationOutcome,
   type AuthorizationSession,
-} from '../authorization-sign-in/authorization-sign-in.service.js';
+} from './authorization-sign-in/authorization-sign-in.service.js';
 
 /** How long a sign-in link works */
 export const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;

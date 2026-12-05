@@ -6,8 +6,8 @@ import {
   Injectable,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { SilentSignInError } from '../../errors/silent-sign-in/silent-sign-in.error.js';
-import { AuthorizationRedirector } from '../../redirections/authorization/authorization.redirector.js';
+import { SilentSignInError } from '../errors/silent-sign-in.error.js';
+import { AuthorizationRedirector } from '../redirections/authorization/authorization.redirector.js';
 
 /** Silent login: back to the client with the code, or on to the MFA step */
 @Injectable()

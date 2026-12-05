@@ -30,7 +30,7 @@ already signed in. Every method ends in the MFA step (phase 06) and
       the session from phase 03) → provider → callback `GET /oauth/authorization/sso/:provider/callback`
       → resolve the user → MFA step → completion → redirect to the client.
 - [x] **Magic link:** `POST /oauth/authorization/magic-link` (email) → Mailable
-      `src/mail/mailables/magic-link/magic-link.mail.ts` → link to
+      `src/mail/mailables/magic-link.mail.ts` → link to
       `GET /oauth/authorization/magic-link/:token` → resolve the user → MFA step → completion.
       Single use, 15-minute expiry, bound to the browser that asked (a cookie), same answer whether
       the email exists or not, rate limited.

@@ -14,18 +14,18 @@ import {
 import { ApiExcludeController } from '@nestjs/swagger';
 import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Session, SessionData } from 'express-session';
-import { LOGIN_ONLY } from '../../rate-limits/sign-in-throttlers.js';
-import { SignInExpiredFilter } from '../../filters/sign-in-expired/sign-in-expired.filter.js';
-import { SessionErrorValidationInterceptor } from '../../../session-manager/interceptors/session-error-validation/session-error-validation.interceptor.js';
-import { OldInputsInterceptor } from '../../../session-manager/interceptors/old-inputs/old-inputs.interceptor.js';
-import { RedirectGenerator } from '../../../common/decorators/redirect-generator.decorator.js';
-import { RedirectRouteInterceptor } from '../../../common/interceptors/redirect-route/redirect-route.interceptor.js';
-import { AuthorizationRedirector } from '../../redirections/authorization/authorization.redirector.js';
-import { MagicLinkSentRedirector } from '../../redirections/magic-link-sent/magic-link-sent.redirector.js';
-import { MapUserToSessionInterceptor } from '../../interceptors/map-user-to-session/map-user-to-session.interceptor.js';
-import { AuthorizationMagicLinkService } from '../../services/authorization-magic-link/authorization-magic-link.service.js';
-import { MagicLinkRequestDto } from '../../dtos/magic-link-request.dto.js';
-import type { AuthorizationOutcome } from '../../services/authorization-sign-in/authorization-sign-in.service.js';
+import { LOGIN_ONLY } from '../rate-limits/sign-in-throttlers.js';
+import { SignInExpiredFilter } from '../filters/sign-in-expired/sign-in-expired.filter.js';
+import { SessionErrorValidationInterceptor } from '../../session-manager/interceptors/session-error-validation/session-error-validation.interceptor.js';
+import { OldInputsInterceptor } from '../../session-manager/interceptors/old-inputs/old-inputs.interceptor.js';
+import { RedirectGenerator } from '../../common/decorators/redirect-generator.decorator.js';
+import { RedirectRouteInterceptor } from '../../common/interceptors/redirect-route/redirect-route.interceptor.js';
+import { AuthorizationRedirector } from '../redirections/authorization/authorization.redirector.js';
+import { MagicLinkSentRedirector } from '../redirections/magic-link-sent.redirector.js';
+import { MapUserToSessionInterceptor } from '../interceptors/map-user-to-session/map-user-to-session.interceptor.js';
+import { AuthorizationMagicLinkService } from '../services/authorization-magic-link.service.js';
+import { MagicLinkRequestDto } from '../dtos/magic-link-request.dto.js';
+import type { AuthorizationOutcome } from '../services/authorization-sign-in/authorization-sign-in.service.js';
 
 /**
  * "Email me a sign-in link" on the authorization page. Asking writes the link in its own managed
