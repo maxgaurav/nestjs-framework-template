@@ -17,6 +17,8 @@ import { JwtTokenManagerService } from './services/jwt-token-manager/jwt-token-m
 import { JwtModule } from '@nestjs/jwt';
 import { TokenRequestService } from './services/token-request/token-request.service.js';
 import { AuthorizationCompletionService } from './services/authorization-completion/authorization-completion.service.js';
+import { TokenLifetimeWarningService } from './services/token-lifetime-warning/token-lifetime-warning.service.js';
+import { TokenIssuerService } from './services/token-issuer/token-issuer.service.js';
 import { OauthController } from './controllers/oauth/oauth.controller.js';
 import { AuthorizationLoginService } from './services/authorization-login/authorization-login.service.js';
 import { AuthorizationRedirector } from './redirections/authorization/authorization.redirector.js';
@@ -48,6 +50,8 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     IntendManagerService,
     JwtTokenManagerService,
     TokenRequestService,
+    TokenIssuerService,
+    TokenLifetimeWarningService,
     AuthorizationCompletionService,
     AuthorizationLoginService,
     AuthorizationRedirector,

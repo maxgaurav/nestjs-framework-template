@@ -1,12 +1,16 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
 import { $enum } from 'ts-enum-util';
 import { GenerateClientService } from './generate-client.service.js';
+import { parseTokenTtl } from '../../../../auth/helpers/token-lifetime/token-lifetime.js';
 import { GrantTypes } from '../../../../auth/grant-types/grant-type-implementation.js';
 
 interface GenerateClientOptions {
   redirectUri?: string[];
   public?: boolean;
   scope?: string[];
+  /** Validated `seconds|none`: nest-commander turns a parser's null into "" */
+  accessTtl?: string;
+  refreshTtl?: string;
 }
 
 @Command({
@@ -39,6 +43,12 @@ export class GenerateClientCommand extends CommandRunner {
       redirectUris: options.redirectUri ?? [],
       isPublic: options.public ?? false,
       scopes: options.scope ?? [],
+      ...(options.accessTtl === undefined
+        ? {}
+        : { accessTtl: parseTokenTtl(options.accessTtl) }),
+      ...(options.refreshTtl === undefined
+        ? {}
+        : { refreshTtl: parseTokenTtl(options.refreshTtl) }),
     });
   }
 
@@ -65,5 +75,25 @@ export class GenerateClientCommand extends CommandRunner {
   })
   parseScope(value: string, previous: string[] = []): string[] {
     return [...previous, value];
+  }
+
+  @Option({
+    flags: '--access-ttl <seconds|none>',
+    description:
+      'Access token lifetime in seconds, or "none" to never expire (default 30 days)',
+  })
+  parseAccessTtl(value: string): string {
+    parseTokenTtl(value);
+    return value;
+  }
+
+  @Option({
+    flags: '--refresh-ttl <seconds|none>',
+    description:
+      'Refresh token lifetime in seconds, or "none" to never expire (default 30 days)',
+  })
+  parseRefreshTtl(value: string): string {
+    parseTokenTtl(value);
+    return value;
   }
 }

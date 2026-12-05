@@ -10,6 +10,8 @@ export interface SystemConfig {
   maxRssMemory: number;
   debug: boolean;
   checkMemory: boolean;
+  /** `NODE_ENV=production` */
+  production: boolean;
 }
 
 export interface ClusterConfig {
@@ -62,11 +64,6 @@ export interface SessionConfig extends Partial<SessionOptions> {
   driver: 'memory' | 'file';
   secret: string;
   secureCookie: boolean;
-}
-
-export interface JwtConfig {
-  expirationTimeAccessToken: number | null;
-  expirationTimeRefreshToken: number | null;
 }
 
 export interface ViewConfig {

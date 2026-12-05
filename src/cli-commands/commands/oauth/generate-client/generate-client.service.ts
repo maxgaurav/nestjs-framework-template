@@ -54,6 +54,8 @@ export class GenerateClientService {
         isPublic: client.is_public,
         redirectUris: client.redirect_uris,
         scopes: client.scopes,
+        accessTtl: client.access_ttl,
+        refreshTtl: client.refresh_ttl,
       },
       'Client',
     );

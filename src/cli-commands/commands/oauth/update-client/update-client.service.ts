@@ -33,9 +33,14 @@ export class UpdateClientService {
       changes.addScopes,
       changes.removeScopes,
     ];
-    if (!rotateSecret && lists.every((list) => !list?.length)) {
+    const lifetimes = [changes.accessTtl, changes.refreshTtl];
+    if (
+      !rotateSecret &&
+      lists.every((list) => !list?.length) &&
+      lifetimes.every((ttl) => ttl === undefined)
+    ) {
       throw new Error(
-        'Nothing to change: pass --add-redirect-uri, --remove-redirect-uri, --add-scope, --remove-scope or --rotate-secret',
+        'Nothing to change: pass --add-redirect-uri, --remove-redirect-uri, --add-scope, --remove-scope, --access-ttl, --refresh-ttl or --rotate-secret',
       );
     }
     // Only added values are checked: removing a value that no longer passes must stay possible
@@ -78,6 +83,8 @@ export class UpdateClientService {
         isPublic: updated.is_public,
         redirectUris: updated.redirect_uris,
         scopes: updated.scopes,
+        accessTtl: updated.access_ttl,
+        refreshTtl: updated.refresh_ttl,
       },
       'Client',
     );

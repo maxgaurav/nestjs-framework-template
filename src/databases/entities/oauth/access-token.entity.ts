@@ -35,6 +35,14 @@ export class AccessTokenEntity extends TimestampedEntity {
   @Property({ type: 'datetime', nullable: true })
   expires_at: Date | null = null;
 
+  /** Every pair issued from one sign-in, through its refresh rotations */
+  @Property({ type: 'uuid', index: 'oauth_access_tokens_family_id' })
+  family_id!: string;
+
+  /** Set when the token was rotated away or its family revoked; it no longer authenticates */
+  @Property({ type: 'datetime', nullable: true })
+  revoked_at: Date | null = null;
+
   /** Not used yet (OAuth hardening decision 13) */
   @Property({ type: 'text[]', defaultRaw: `'{}'` })
   scopes: Opt<string[]> = [];

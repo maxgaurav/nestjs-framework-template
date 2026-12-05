@@ -5,6 +5,7 @@ import { ClientEntity } from '../../databases/entities/oauth/client.entity.js';
 import { RandomByteGeneratorService } from '../../common/services/random-byte-generator/random-byte-generator.service.js';
 import { GrantTypes } from '../../auth/grant-types/grant-type-implementation.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { DEFAULT_TOKEN_TTL_SECONDS } from '../../auth/helpers/token-lifetime/token-lifetime.js';
 
 export interface ClientRegistration {
   /** Codes are only sent to one of these (exact match) */
@@ -13,6 +14,10 @@ export interface ClientRegistration {
   isPublic?: boolean;
   /** Stored now, enforced once scopes are used (OAuth hardening decision 13) */
   scopes?: string[];
+  /** Access token lifetime in seconds, `null` = never expires; default 30 days */
+  accessTtl?: number | null;
+  /** Refresh token lifetime in seconds, `null` = never expires; default 30 days */
+  refreshTtl?: number | null;
 }
 
 export interface ClientRegistrationChanges {
@@ -20,6 +25,10 @@ export interface ClientRegistrationChanges {
   removeRedirectUris?: string[];
   addScopes?: string[];
   removeScopes?: string[];
+  /** New access token lifetime (`null` = never expires); unchanged when left out */
+  accessTtl?: number | null;
+  /** New refresh token lifetime (`null` = never expires); unchanged when left out */
+  refreshTtl?: number | null;
 }
 
 /** A new client and its plain secret, which is never stored and only shown once */
@@ -96,6 +105,8 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
       redirectUris = [],
       isPublic = false,
       scopes = [],
+      accessTtl = DEFAULT_TOKEN_TTL_SECONDS,
+      refreshTtl = DEFAULT_TOKEN_TTL_SECONDS,
     }: ClientRegistration = {},
   ): CreatedClient {
     const secret = isPublic ? null : this.generateSecret();
@@ -106,6 +117,8 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
       redirect_uris: applyListChanges([], redirectUris),
       is_public: isPublic,
       scopes: applyListChanges([], scopes),
+      access_ttl: accessTtl,
+      refresh_ttl: refreshTtl,
     });
     return { client, secret };
   }
@@ -128,7 +141,8 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
   }
 
   /**
-   * Adds and removes registered redirect URIs and scopes (exact strings; duplicates ignored)
+   * Adds and removes registered redirect URIs and scopes (exact strings; duplicates ignored) and
+   * sets the token lifetimes given
    */
   public updateRegistration(
     client: ClientEntity,
@@ -144,7 +158,24 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
       changes.addScopes,
       changes.removeScopes,
     );
+    if (changes.accessTtl !== undefined) {
+      client.access_ttl = changes.accessTtl;
+    }
+    if (changes.refreshTtl !== undefined) {
+      client.refresh_ttl = changes.refreshTtl;
+    }
     return client;
+  }
+
+  /** Active clients whose access or refresh tokens never expire, by name */
+  public findActiveWithoutExpiry(): Promise<ClientEntity[]> {
+    return this.findBy(
+      {
+        is_revoked: false,
+        $or: [{ access_ttl: null }, { refresh_ttl: null }],
+      },
+      { orderBy: { name: 'asc' } },
+    );
   }
 
   public revoke(client: ClientEntity): ClientEntity {
