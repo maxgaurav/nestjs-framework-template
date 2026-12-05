@@ -15,6 +15,9 @@ import { AuthService } from '../../services/auth/auth.service.js';
 import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
+import { MfaService } from '@nestjs/authentication';
+import { OAuthError } from '../../errors/oauth-error/oauth.error.js';
+import { toPackageUserId } from '../../helpers/package-user-id/package-user-id.js';
 
 /**
  * @deprecated The `password` grant (RFC 6749 §4.3, removed in OAuth 2.1) is kept only for apps
@@ -26,6 +29,7 @@ export class ImplicitPasswordGrantType implements GrantTypeImplementation {
   constructor(
     protected authService: AuthService,
     protected clientRepo: ClientRepository,
+    protected mfa: MfaService,
   ) {}
 
   @LoggingDecorator({
@@ -63,6 +67,17 @@ export class ImplicitPasswordGrantType implements GrantTypeImplementation {
 
     if (!user) {
       throw new UnauthorizedException();
+    }
+
+    // This grant has no second step: it must not become a way around MFA
+    if (
+      client.require_mfa ||
+      (await this.mfa.isEnrolled(toPackageUserId(user.id)))
+    ) {
+      throw new OAuthError(
+        'invalid_grant',
+        'This account uses two-factor authentication: sign in through the authorization page',
+      );
     }
 
     return {

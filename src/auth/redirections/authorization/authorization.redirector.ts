@@ -1,32 +1,24 @@
 import { Injectable, Scope } from '@nestjs/common';
 import { RedirectRouteExecutorInterface } from '../../../interfaces/redirect-route-executor.interface.js';
-import { AuthorizationChallengeEntity } from '../../../databases/entities/oauth/authorization-challenge.entity.js';
-import { Request } from 'express';
+import { UrlBuilderService } from '../../../url-management/services/url-builder/url-builder.service.js';
+import type { AuthorizationOutcome } from '../../services/authorization-sign-in/authorization-sign-in.service.js';
 
+/** After a sign-in step: back to the client with the code, or on to the MFA step */
 @Injectable({ scope: Scope.TRANSIENT })
 export class AuthorizationRedirector implements RedirectRouteExecutorInterface {
-  constructor() {}
+  constructor(private readonly urlBuilder: UrlBuilderService) {}
 
-  /**
-   * Generates redirect url for redirection back to the main app
-   * @param request
-   * @param response
-   */
-  generateUrl(
-    request: Request,
-    response: AuthorizationChallengeEntity,
-  ): Promise<string> | string {
-    // The original authorization request travels (encrypted) in the form token; the redirect
-    // URI comes from the code itself, which only ever holds a registered one
-    const authorization = (request.body as { token: { state?: unknown } })
-      .token;
-    const url = new URL(response.redirect_uri);
-    url.searchParams.append('code', response.id);
-    // Return the client's opaque state unchanged, when it sent one (RFC 6749 §4.1.2)
-    if (typeof authorization.state === 'string') {
-      url.searchParams.append('state', authorization.state);
+  generateUrl(_request: unknown, outcome: AuthorizationOutcome): string {
+    if (outcome.kind === 'mfa') {
+      return this.urlBuilder.url('oauth/authorization/mfa');
     }
-
+    // The redirect URI comes from the code itself, which only ever holds a registered one
+    const url = new URL(outcome.challenge.redirect_uri);
+    url.searchParams.append('code', outcome.challenge.id);
+    // Return the client's opaque state unchanged, when it sent one (RFC 6749 §4.1.2)
+    if (outcome.state !== undefined) {
+      url.searchParams.append('state', outcome.state);
+    }
     return url.toString();
   }
 }

@@ -39,5 +39,18 @@ declare module 'express-session' {
      * a code is issued for it
      */
     authorizationRequest?: { request: AuthorizationDto; createdAt: number };
+    /**
+     * A user who passed the first factor on the authorization page and owes the second before a
+     * code is issued (`AuthorizationSignInService`)
+     */
+    authorizationMfa?: {
+      userId: number;
+      authorization: AuthorizationDto;
+      createdAt: number;
+      /** `otpauth://` URI of an authenticator being set up on the page */
+      setupUri?: string;
+      /** Set up and confirmed on the page; the recovery codes were shown */
+      verified?: boolean;
+    };
   }
 }

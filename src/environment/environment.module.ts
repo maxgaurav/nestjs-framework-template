@@ -11,6 +11,7 @@ import { storageConfig } from './configs/storage.js';
 import { corsConfig } from './configs/cors.js';
 import { rateLimitConfig } from './configs/rate-limit.js';
 import { passwordHashingConfig } from './configs/password-hashing.js';
+import { mfaConfig } from './configs/mfa.js';
 
 const envFileName = resolveEnvFilePath();
 
@@ -28,6 +29,7 @@ const envFileName = resolveEnvFilePath();
         corsConfig,
         rateLimitConfig,
         passwordHashingConfig,
+        mfaConfig,
       ],
       envFilePath: envFileName,
       isGlobal: true,

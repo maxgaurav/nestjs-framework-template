@@ -74,6 +74,7 @@ export class GenerateClientService {
         tokenDelivery: client.token_delivery,
         cookieSlug: client.cookie_slug,
         allowedOrigins: client.allowed_origins,
+        requireMfa: client.require_mfa,
       },
       'Client',
     );

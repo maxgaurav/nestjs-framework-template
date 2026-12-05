@@ -19,6 +19,7 @@ import { ViewEngineModule } from './view-engine/view-engine.module.js';
 import { SessionManagerModule } from './session-manager/session-manager.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UserModule } from './user/user.module.js';
+import { AccountModule } from './account/account.module.js';
 import { MethodChangeMiddleware } from './helpers/middlewares/method-change/method-change.middleware.js';
 import { FileManagementModule } from './file-management/file-management.module.js';
 import { UrlManagementModule } from './url-management/url-management.module.js';
@@ -54,6 +55,7 @@ import { RepositoriesModule } from './repositories/repositories.module.js';
     SessionManagerModule,
     AuthModule,
     UserModule,
+    AccountModule,
     FileManagementModule,
     UrlManagementModule,
     RepositoriesModule,

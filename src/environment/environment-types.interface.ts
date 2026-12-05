@@ -14,6 +14,21 @@ export interface SystemConfig {
   production: boolean;
 }
 
+export interface MfaConfig {
+  /** TOTP secret encryption keys, newest first (`MFA_ENCRYPTION_KEY`, then the previous ones) */
+  encryptionKeys: string[];
+  /** Shown in authenticator apps */
+  issuer: string;
+}
+
+export interface PasskeyConfig {
+  /** WebAuthn relying party id; null: the host of APP_URL */
+  rpId: string | null;
+  rpName: string;
+  /** Origins passkeys are used from; empty: the origin of APP_URL */
+  origins: string[];
+}
+
 export interface ClusterConfig {
   enable: boolean;
   cpuMax: number;

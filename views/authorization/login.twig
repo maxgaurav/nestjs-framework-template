@@ -20,6 +20,14 @@
       </div>
     </form>
   </div>
+  <form id="passkey-form" action="{{ url('oauth/authorization/passkey') }}" method="POST">
+    {% include '../partials/validationErrors.twig' %}
+    <input type="hidden" name="credential">
+    <button type="button" class="btn btn-outline-primary btn-lg w-100 mt-3" hidden
+            data-passkey-sign-in data-options="{{ url('oauth/authorization/passkey/options')|e('html_attr') }}">
+      Sign in with a passkey
+    </button>
+  </form>
   <div class="social-accounts">
     <div class="separation text-center text-capitalize my-3">OR</div>
     <a href="#" class="d-block btn btn-outline-dark btn-lg w-100 my-2">Login with LinkedIn</a>
@@ -27,6 +35,9 @@
     <a href="#" class="d-block btn btn-outline-dark btn-lg w-100 my-2">Login with GitHub</a>
     <a href="#" class="d-block btn btn-outline-dark btn-lg w-100 my-2">Login with Google</a>
   </div>
+{% endblock %}
+{% block extraScriptsEnd %}
+  <script src="{{ url('js/passkey-sign-in.js') }}" defer></script>
 {% endblock %}
 {# {% block mainContent %} #}
 {#  <main> #}

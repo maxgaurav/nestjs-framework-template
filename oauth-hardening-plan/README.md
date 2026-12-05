@@ -83,7 +83,7 @@ this table:
 | 6  | 02b | [Per-client token lifetimes, refresh-token reuse detection](./02b-refresh-and-lifetimes.md) | MikroORM | ⬜✅ |
 | 7  | 04 | [Standard parameter names (standard only; see Outcome)](./04-standard-wire-format.md) | 02b | ✅ |
 | 8  | 05 | [Cookie mode for SPAs, one session per SPA](./05-cookie-mode-spa.md) | 04 | ✅ |
-| 8  | 06 | [MFA and passkeys on the authorization page](./06-mfa-and-passkeys.md) | MikroORM, 03 | ⬜ |
+| 8  | 06 | [MFA and passkeys on the authorization page](./06-mfa-and-passkeys.md) | MikroORM, 03 | ✅ |
 | 9  | 07 | [Google SSO, magic link, silent login](./07-sso-magic-link-silent-login.md) | 06 | ⬜ |
 | 10 | 08 | [Native apps on PKCE (the password grant stays, deprecated)](./08-native-apps-and-password-removal.md) | 04, 07 | ⬜ |
 | –  | 09 | [Later, only if needed](./09-later-if-needed.md) | – | ⬜ |

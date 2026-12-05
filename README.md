@@ -16,6 +16,7 @@ rolled-back transaction per test.
 | Views and mail templates | Twig 3                                                                    |
 | Mail                     | `@nestjs/mail` (SMTP, log, in-memory transports)                          |
 | File storage             | `@nestjs/storage` (local folders or any S3-compatible bucket)             |
+| MFA and passkeys         | `@nestjs/authentication` (`MfaService`, `PasskeyService` as checkers)     |
 | CLI                      | `nest-commander`                                                          |
 | Tests                    | Vitest (unit + e2e against a real database)                               |
 | Lint / format            | oxlint (type-aware) / Prettier                                            |
@@ -27,6 +28,7 @@ nvm use                                        # Node 26
 npm ci
 cp .env.example .env                           # then set the DB_* values
 npm run app:command -- app:generate-secret     # APP_SECRET (required at boot)
+npm run app:command -- app:generate-secret --mfa  # MFA_ENCRYPTION_KEY (required at boot)
 npm run app:command -- oauth:generate-keys     # RS512 key pair (4096-bit RSA) for bearer tokens (required at boot)
 npm run app:command -- database:create
 npm run app:command -- migration:run
@@ -79,7 +81,35 @@ never expires) and `refresh_token`, plus `expires_at` and `type`. Errors are RFC
 `{ error, error_description }` (400, or 401 `invalid_client`). API routes answer 401 with
 `WWW-Authenticate: Bearer` (RFC 6750). The deprecated `password` grant
 (`grant_type=password`, `client_id`, `client_secret`, `email`, `password`) answers as before:
-422 with a validation array.
+422 with a validation array. It refuses users with two-factor authentication and clients that
+require it (400 `invalid_grant`): it has no second step.
+
+### Two-factor authentication and passkeys
+
+Both live on the authorization page, so every client gets them.
+
+- **Authenticator app (TOTP) and recovery codes.** After the password, a user with an
+  authenticator enters a code (or a recovery code, each usable once) on
+  `/oauth/authorization/mfa`. Five wrong codes in 15 minutes lock the account's codes for the
+  rest of the window. A client registered with `--require-mfa` sends users without an
+  authenticator through setting one up on the page, then shows their recovery codes once.
+- **Passkeys.** "Sign in with a passkey" on the login page (`public/js/passkey-sign-in.js`). A
+  passkey checks the user on the device (PIN or biometrics), so it counts as both factors and
+  skips the MFA step, also for `--require-mfa` clients.
+- **Account API** (bearer token): `GET/POST/DELETE /api/v1/me/mfa`, `POST /api/v1/me/mfa/confirm`
+  (returns the first recovery codes), `POST /api/v1/me/mfa/recovery-codes`,
+  `GET/POST /api/v1/me/passkeys`, `POST /api/v1/me/passkeys/options`,
+  `DELETE /api/v1/me/passkeys/:passkeyId`. Turning MFA off and new recovery codes need a current
+  code; so does adding a passkey while MFA is on.
+- **Configuration:** `MFA_ENCRYPTION_KEY` encrypts the authenticator secrets
+  (`app:generate-secret --mfa`; `--mfa --force` rotates it and keeps the old key in
+  `MFA_PREVIOUS_ENCRYPTION_KEYS`). Passkeys belong to the authorization server's host
+  (`PASSKEY_RP_ID`, default the host of `APP_URL`). For SPAs on subdomains that register passkeys
+  through the account API, set `PASSKEY_RP_ID` to the parent domain and list every origin in
+  `PASSKEY_ORIGINS`.
+- MFA and passkey checks come from `@nestjs/authentication` (`MfaService`, `PasskeyService`), with
+  our database as their storage. Its guard and sessions are not used, so its boot warning "no
+  credential provider is registered" is expected and harmless.
 
 ### SPAs: tokens in cookies
 
@@ -164,11 +194,11 @@ Run with `npm run app:command -- <command>`; `--help` lists them all.
 
 | Command                                                                 | Purpose                                                                                                                |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `app:generate-secret [--show] [--force]`                                | Generate `APP_SECRET` into the env file. Replacing one logs out every session and invalidates values encrypted with it |
+| `app:generate-secret [--show] [--force] [--mfa]`                        | Generate `APP_SECRET` (or `MFA_ENCRYPTION_KEY` with `--mfa`) into the env file. Replacing `APP_SECRET` logs out every session and invalidates values encrypted with it; replacing the MFA key keeps the old one for reading |
 | `oauth:generate-keys [--rotate \| --force]`                             | Generate the RS512 key pair (4096-bit) in `storage/`. `--rotate` keeps issued tokens valid; `--force` invalidates them |
 | `oauth:keys:drop-previous`                                              | Delete the public key kept by `--rotate`; tokens it signed stop working after a restart                                |
-| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public`, `--access-ttl` / `--refresh-ttl <seconds\|none>`, `--token-delivery body\|cookie`, `--cookie-slug`, `--origin` (repeatable) |
-| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--access-ttl` / `--refresh-ttl`; `--token-delivery`, `--cookie-slug`, `--add-origin` / `--remove-origin`; `--rotate-secret` |
+| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public`, `--access-ttl` / `--refresh-ttl <seconds\|none>`, `--token-delivery body\|cookie`, `--cookie-slug`, `--origin` (repeatable), `--require-mfa` |
+| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--access-ttl` / `--refresh-ttl`; `--token-delivery`, `--cookie-slug`, `--add-origin` / `--remove-origin`; `--require-mfa on\|off`; `--rotate-secret` |
 | `database:create` / `database:drop`                                     | Create or drop the configured database                                                                                 |
 | `migration:make <name>`                                                 | Create an empty migration in `src/databases/migrations/` to write by hand                                              |
 | `migration:run` / `migration:rollback [--till N]` / `migration:refresh` | Apply, roll back or re-run migrations                                                                                  |
@@ -179,8 +209,8 @@ Run with `npm run app:command -- <command>`; `--help` lists them all.
 ## Configuration
 
 All settings come from environment variables, documented in [`.env.example`](./.env.example) and
-loaded by `src/environment/configs/`. Required: `APP_SECRET` and the JWT keys in `storage/`
-(both generated by the commands above), and a valid `MAIL_FROM_ADDRESS`. Set `OVERRIDE_ENV=x` to
+loaded by `src/environment/configs/`. Required: `APP_SECRET`, `MFA_ENCRYPTION_KEY` and the JWT
+keys in `storage/` (all generated by the commands above), and a valid `MAIL_FROM_ADDRESS`. Set `OVERRIDE_ENV=x` to
 load `.env.x` instead of `.env`.
 
 ## Project conventions

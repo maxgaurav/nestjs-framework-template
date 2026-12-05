@@ -3,17 +3,20 @@ import { resolveEnvFilePath } from '../../../helpers/utils/check-env-file.js';
 import {
   APP_SECRET_ROTATION_WARNING,
   GenerateAppSecretService,
+  MFA_KEY,
+  MFA_KEY_ROTATION_NOTE,
 } from './generate-app-secret.service.js';
 
 interface GenerateAppSecretOptions {
   show?: boolean;
   force?: boolean;
+  mfa?: boolean;
 }
 
 @Command({
   name: 'app:generate-secret',
   description:
-    'Generate a new APP_SECRET and write it to the env file. Replacing an existing secret (--force) logs out all sessions, breaks values encrypted with it and invalidates derived signed links.',
+    'Generate a new APP_SECRET (or MFA_ENCRYPTION_KEY with --mfa) and write it to the env file. Replacing an existing APP_SECRET (--force) logs out all sessions, breaks values encrypted with it and invalidates derived signed links; replacing the MFA key keeps the old one in MFA_PREVIOUS_ENCRYPTION_KEYS.',
 })
 export class GenerateAppSecretCommand extends CommandRunner {
   constructor(private readonly service: GenerateAppSecretService) {
@@ -26,6 +29,21 @@ export class GenerateAppSecretCommand extends CommandRunner {
     if (options.show) {
       // stdout only, so it can be piped into a secret manager
       process.stdout.write(`${secret}\n`);
+      return Promise.resolve();
+    }
+
+    if (options.mfa) {
+      const result = this.service.writeMfaKeyToEnvFile(
+        resolveEnvFilePath(),
+        secret,
+        options.force ?? false,
+      );
+      console.log(
+        `${MFA_KEY} ${result.replaced ? 'replaced' : 'set'} in ${result.envFile}`,
+      );
+      if (result.replaced) {
+        console.warn(MFA_KEY_ROTATION_NOTE);
+      }
       return Promise.resolve();
     }
 
@@ -53,8 +71,18 @@ export class GenerateAppSecretCommand extends CommandRunner {
   }
 
   @Option({
+    flags: '--mfa',
+    description:
+      'Generate MFA_ENCRYPTION_KEY (encrypts TOTP secrets) instead of APP_SECRET',
+  })
+  parseMfa(): boolean {
+    return true;
+  }
+
+  @Option({
     flags: '--force',
-    description: 'Replace an existing APP_SECRET (see the rotation warning)',
+    description:
+      'Replace an existing APP_SECRET (see the rotation warning) or MFA key (the old one is kept for reading)',
   })
   parseForce(): boolean {
     return true;
