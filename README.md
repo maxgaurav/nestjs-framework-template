@@ -55,7 +55,7 @@ The client secret is printed once, on creation (or by `oauth:client:update <id> 
 only its hash is stored.
 
 > **The `password` grant is deprecated.** It is kept only for apps migrating from older codebases
-> to this template and will be removed. Create `pkce` (or `authorization-code`) clients for new
+> to this template; it stays, but deprecated (no new features). Create `pkce` (or `authorization-code`) clients for new
 > apps; sign-in methods added to the authorization page (SSO, passkeys, MFA) never apply to it.
 
 ### Rotating the token signing keys

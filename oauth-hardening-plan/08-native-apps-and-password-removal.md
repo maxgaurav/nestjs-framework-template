@@ -1,10 +1,13 @@
-# 08 — Native apps on PKCE, then remove the password grant
+# 08 — Native apps on PKCE (the password grant stays, deprecated)
 
 **Status: not started.** Runs **after** the MikroORM migration (README, order).
 
 Goal: native and desktop apps sign in through the system browser with code + PKCE, so they get every
-sign-in method (Google blocks its sign-in inside embedded webviews). Once no app uses the `password`
-grant, remove it.
+sign-in method (Google blocks its sign-in inside embedded webviews).
+
+**Decision (2026-12-05): the `password` grant is kept, still deprecated.** It is not removed: Part B
+below is cancelled and stays only as a record. New apps keep using code + PKCE; the password grant
+remains for apps migrating from older codebases.
 
 ## Part A — native apps
 
@@ -20,7 +23,7 @@ grant, remove it.
 - [ ] e2e: a public client with a custom-scheme redirect URI and a loopback URI with a different
       port both complete the flow.
 
-## Part B — remove the password grant
+## Part B — remove the password grant (cancelled: the grant stays, deprecated)
 
 Only when **every** app migrating from an older codebase has moved to code + PKCE. Check first:
 
@@ -36,7 +39,6 @@ Only when **every** app migrating from an older codebase has moved to code + PKC
 
 - `npm run build`, `npm run typecheck`, `npm run lint` pass.
 - `npm test` and `npm run test:e2e` pass.
-- `grep -rn "ImplicitPassword" src test` finds nothing (after part B).
 
 ## Prompt (part A)
 
@@ -46,18 +48,6 @@ and follow AGENTS.md. Phases 04 and 07 are done. Implement part A only: the nati
 the README and port-insensitive matching for loopback redirect URIs (RFC 8252 §7.3), with the listed
 e2e tests. Run build, typecheck, lint, unit and e2e tests. Tick the checkboxes, write the Outcome
 section, and stop without committing.
-```
-
-## Prompt (part B)
-
-```text
-Read oauth-hardening-plan/README.md and oauth-hardening-plan/08-native-apps-and-password-removal.md,
-and follow AGENTS.md. I confirm that no app uses the password grant any more. Implement part B:
-remove the password grant completely (enum member, grant class and spec, mapping, DTO fields, CLI
-option, docs), add the migration that revokes remaining password clients, and add the e2e test that
-grant_type=password now gets unsupported_grant_type. Run build, typecheck, lint, unit and e2e tests
-and grep for ImplicitPassword. Tick the checkboxes, write the Outcome section, and stop without
-committing.
 ```
 
 ## Outcome

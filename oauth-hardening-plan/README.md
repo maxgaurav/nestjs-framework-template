@@ -79,13 +79,13 @@ this table:
 | 2  | 02a | [Quick fixes: hashed client secrets, no-store, rate limits](./02a-quick-fixes.md) | 01 | ✅ |
 | 3  | 10 | [Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM](./10-cryptography-upgrade.md) | 02a | ✅ |
 | 4  | 03 | [Structure clean-up: remove Passport, one completion path](./03-structure-cleanup.md) | 02a | ✅ |
-| 5  | –  | **MikroORM migration** ([`migrate-mikro-orm/`](../migrate-mikro-orm/README.md), phase 01 done (GO), then 02–10) | 03 | ⬜ |
+| 5  | –  | **MikroORM migration** ([`migrate-mikro-orm/`](../migrate-mikro-orm/README.md), phases 01–10) | 03 | ✅ |
 | 6  | 02b | [Per-client token lifetimes, refresh-token reuse detection](./02b-refresh-and-lifetimes.md) | MikroORM | ⬜ |
 | 7  | 04 | [Standard parameter names (backward compatible)](./04-standard-wire-format.md) | 02b | ⬜ |
 | 8  | 05 | [Cookie mode for SPAs, one session per SPA](./05-cookie-mode-spa.md) | 04 | ⬜ |
 | 8  | 06 | [MFA and passkeys on the authorization page](./06-mfa-and-passkeys.md) | MikroORM, 03 | ⬜ |
 | 9  | 07 | [Google SSO, magic link, silent login](./07-sso-magic-link-silent-login.md) | 06 | ⬜ |
-| 10 | 08 | [Native apps on PKCE, then remove the password grant](./08-native-apps-and-password-removal.md) | 04, 07 | ⬜ |
+| 10 | 08 | [Native apps on PKCE (the password grant stays, deprecated)](./08-native-apps-and-password-removal.md) | 04, 07 | ⬜ |
 | –  | 09 | [Later, only if needed](./09-later-if-needed.md) | – | ⬜ |
 
 Notes:
@@ -105,7 +105,8 @@ Notes:
 2. **Keep our own server.** `@nestjs/authentication` is used only for MFA and passkey checks
    (`MfaService`, `PasskeyService`), with `globalGuard: false`, behind our own store adapters.
 3. **The `password` grant is deprecated.** It stays only for apps migrating from older codebases.
-   Do not extend it. It is removed in phase 08.
+   Do not extend it. **It is kept, not removed** (decided 2026-12-05): phase 08 no longer removes
+   it.
 4. **Backward compatibility:** the old parameter and grant names keep their current behaviour and
    response format. The standard names (phase 04) get the strict rules and standard responses.
    **Exception:** redirect URI registration (phase 01) applies to every request, old names
