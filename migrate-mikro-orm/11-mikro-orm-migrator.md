@@ -49,8 +49,12 @@ On a scratch database, with MikroORM's migrator and Kysely from `getEntityManage
 - `migration:make` writes `<timestamp>-<name>.ts` exporting `Migration<timestamp><Name>` from the
   new stub (commented builder examples); names are validated. Unit spec for the naming. Migration
   names are recorded without extension, so `src` and `dist` agree.
-- `20261205000000-InitialSchema.ts` builds today's schema with the builder. Two clean-ups while
-  squashing (entities updated): `oauth_refresh_tokens.access_token_id` is `varchar(100)` like the
+- One migration per table, as before, keeping the original timestamps and names
+  (`AddUUIDExtension`, `CreateUsersTable`, `CreateOauthClientsTable`,
+  `CreateOauthAccessTokensTable`, `CreateOauthRefreshTokensTable`, `CreateOauthChallenges`),
+  rewritten with the builder; the later redirect-URI, scope and hashed-secret changes are folded
+  into each table's create (shared `timestamps` / `foreignKeyIndex` helpers in
+  `src/databases/migration-helpers/`). Two clean-ups (entities updated): `oauth_refresh_tokens.access_token_id` is `varchar(100)` like the
   id it references (was 255), and the challenge foreign keys follow the
   `<table>_<column>_<referenced>_fk` pattern. `pg_dump` against `baseline-schema.sql` differs only
   in these, the migrations table, and `password` losing an explicit `DEFAULT NULL`.
