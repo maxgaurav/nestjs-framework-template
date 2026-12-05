@@ -2,7 +2,7 @@
 
 A NestJS 12 application template: versioned JSON API with OAuth 2 (authorization code, PKCE,
 refresh; password grant deprecated, see below), server-rendered Twig pages for the web login
-flow, Sequelize on PostgreSQL, mail, file storage, a CLI, and an end-to-end test setup with one
+flow, MikroORM on PostgreSQL, mail, file storage, a CLI, and an end-to-end test setup with one
 rolled-back transaction per test.
 
 ## Stack
@@ -12,7 +12,7 @@ rolled-back transaction per test.
 | Runtime                  | Node.js 26 (`.nvmrc`), native ES modules                                  |
 | Framework                | NestJS 12 (Express 5)                                                     |
 | Language                 | TypeScript, fully strict; built with TypeScript 7 (`tsgo`)                |
-| Database                 | PostgreSQL via Sequelize / `sequelize-typescript`, CLS-bound transactions |
+| Database                 | PostgreSQL via MikroORM 7; hand-written migrations with Kysely's schema builder |
 | Views and mail templates | Twig 3                                                                    |
 | Mail                     | `@nestjs/mail` (SMTP, log, in-memory transports)                          |
 | File storage             | `@nestjs/storage` (local folders or any S3-compatible bucket)             |
@@ -108,7 +108,7 @@ Run with `npm run app:command -- <command>`; `--help` lists them all.
 | `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public` |
 | `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--rotate-secret`                        |
 | `database:create` / `database:drop`                                     | Create or drop the configured database                                                                                 |
-| `migration:make <name>`                                                 | Create a migration in `src/databases/migrations/`                                                                      |
+| `migration:make <name>`                                                 | Create an empty migration in `src/databases/migrations/` to write by hand                                              |
 | `migration:run` / `migration:rollback [--till N]` / `migration:refresh` | Apply, roll back or re-run migrations                                                                                  |
 | `migration:status`                                                      | List migrations as up, pending or missing                                                                              |
 | `route:list`                                                            | Print the registered HTTP routes                                                                                       |

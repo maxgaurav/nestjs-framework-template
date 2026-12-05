@@ -23,7 +23,7 @@ import { GenerateClientCommand } from './commands/oauth/generate-client/generate
 import { UpdateClientCommand } from './commands/oauth/update-client/update-client.command.js';
 import { UpdateClientService } from './commands/oauth/update-client/update-client.service.js';
 import { SeederCommand } from './commands/seeder/seeder.command.js';
-import { MigratorFactoryService } from './services/migrator-factory/migrator-factory.service.js';
+import { MigratorService } from './services/migrator/migrator.service.js';
 import { GenerateAppSecretCommand } from './commands/generate-app-secret/generate-app-secret.command.js';
 import { GenerateAppSecretService } from './commands/generate-app-secret/generate-app-secret.service.js';
 import { MigrationStatusCommand } from './commands/migration-status/migration-status.command.js';
@@ -37,7 +37,7 @@ import { CommonModule } from '../common/common.module.js';
     // Listed here for --help; it actually runs through StandaloneCommandsModule (cli.ts)
     GenerateAppSecretService,
     GenerateAppSecretCommand,
-    MigratorFactoryService,
+    MigratorService,
     MigrationStatusService,
     MigrationStatusCommand,
     RouteListService,

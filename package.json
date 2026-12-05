@@ -31,6 +31,7 @@
   "dependencies": {
     "@mikro-orm/core": "^7.2.13",
     "@mikro-orm/decorators": "^7.2.13",
+    "@mikro-orm/migrations": "^7.2.13",
     "@mikro-orm/nestjs": "^7.1.0",
     "@mikro-orm/postgresql": "^7.2.13",
     "@nestjs/common": "^12.6.0",
@@ -51,19 +52,16 @@
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
+    "kysely": "^0.29.9",
     "nest-commander": "^3.21.0",
     "nestjs-cls": "^7.0.2",
     "nestjs-form-data": "^11.0.1",
-    "pg": "^8.16.3",
-    "pg-hstore": "^2.3.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "sequelize": "^6.35.1",
     "session-file-store": "^1.5.0",
     "swagger-ui-express": "^5.0.1",
     "ts-enum-util": "^4.1.0",
-    "twig": "^3.0.0",
-    "umzug": "^3.8.2"
+    "twig": "^3.0.0"
   },
   "devDependencies": {
     "@faker-js/faker": "^10.2.0",

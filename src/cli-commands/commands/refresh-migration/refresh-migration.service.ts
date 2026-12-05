@@ -1,20 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { RunMigrationService } from '../run-migration/run-migration.service.js';
-import { MigratorFactoryService } from '../../services/migrator-factory/migrator-factory.service.js';
+import { MigratorService } from '../../services/migrator/migrator.service.js';
 
 @Injectable()
 export class RefreshMigrationService {
-  constructor(
-    private readonly runMigrationCommand: RunMigrationService,
-    private readonly migratorFactory: MigratorFactoryService,
-  ) {}
+  constructor(private readonly migrator: MigratorService) {}
 
-  public async refreshMigrations() {
-    const queryInterface = this.migratorFactory
-      .connection()
-      .getQueryInterface();
-    await queryInterface.dropAllTables();
-    await queryInterface.dropAllEnums();
-    await this.runMigrationCommand.runMigration();
+  /** Drops every table, then runs every migration */
+  public async refreshMigrations(): Promise<string[]> {
+    await this.migrator.dropAllTables();
+    return this.migrator.up();
   }
 }

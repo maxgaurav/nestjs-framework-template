@@ -1,10 +1,47 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { join } from 'path';
-import { Umzug } from 'umzug';
-import { readFileSync } from 'fs';
 import { ConfigService } from '@nestjs/config';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ConnectionNames } from '../../../databases/connection-names.js';
 import { DatabaseConnectionConfig } from '../../../environment/environment-types.interface.js';
+
+/** `20261205143000` (local time): orders migrations by when they were created */
+export const migrationTimestamp = (date: Date): string =>
+  [
+    date.getFullYear(),
+    date.getMonth() + 1,
+    date.getDate(),
+    date.getHours(),
+    date.getMinutes(),
+    date.getSeconds(),
+  ]
+    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0'))
+    .join('');
+
+/**
+ * File and class name of a new migration: `<timestamp>-<Name>.ts` exporting
+ * `Migration<timestamp><Name>`
+ */
+export const migrationNames = (
+  name: string,
+  date: Date,
+): { fileName: string; className: string } => {
+  if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(name)) {
+    throw new Error(
+      `Invalid migration name "${name}": use letters, digits, "-" and "_", starting with a letter`,
+    );
+  }
+  const timestamp = migrationTimestamp(date);
+  const pascal = name
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+  return {
+    fileName: `${timestamp}-${name}.ts`,
+    className: `Migration${timestamp}${pascal}`,
+  };
+};
 
 @Injectable()
 export class MakeMigrationService {
@@ -12,8 +49,14 @@ export class MakeMigrationService {
     private logger: Logger,
     private config: ConfigService,
   ) {}
-  public async generateStub(name: string) {
-    const stubFileContents: string = readFileSync(
+
+  /**
+   * Writes an empty migration to fill in by hand; returns its path
+   */
+  public generateStub(name: string, date = new Date()): string {
+    const { fileName, className } = migrationNames(name, date);
+    // Read from src: the build does not copy the stub to dist/
+    const stub = readFileSync(
       join(
         process.cwd(),
         'src',
@@ -22,64 +65,17 @@ export class MakeMigrationService {
         'make-migration',
         'migration.stub',
       ),
-    ).toString('utf-8');
-    const connectionConfig =
+      'utf-8',
+    ).replace('__CLASS_NAME__', className);
+    // Always TypeScript sources, even when the CLI runs from a built dist/cli.js
+    const path = join(
       this.config.getOrThrow<Record<ConnectionNames, DatabaseConnectionConfig>>(
         'databases',
-      )[ConnectionNames.DefaultConnection];
-    const umzug = new Umzug({
-      migrations: [],
-      create: {
-        template: (filepath) => [[filepath, stubFileContents]],
-      },
-      logger: this.logger as never,
-    });
-
-    const prefix = new Intl.DateTimeFormat('en', {
-      month: '2-digit',
-      year: 'numeric',
-      second: '2-digit',
-      day: '2-digit',
-      minute: '2-digit',
-      hour: '2-digit',
-    })
-      .formatToParts(new Date())
-      .reduce<string[]>((dateFormat, formatPart) => {
-        let index: number;
-        switch (formatPart.type) {
-          case 'year':
-            index = 0;
-            break;
-          case 'month':
-            index = 1;
-            break;
-          case 'day':
-            index = 2;
-            break;
-          case 'hour':
-            index = 3;
-            break;
-          case 'minute':
-            index = 4;
-            break;
-          case 'second':
-            index = 5;
-            break;
-          default:
-            return dateFormat;
-        }
-        dateFormat[index] = formatPart.value;
-        return dateFormat;
-      }, new Array<string>(6))
-      .join('');
-
-    return umzug.create({
-      name: `${prefix}-${name}.ts`,
-      prefix: 'NONE',
-      // Always write TypeScript sources, even if the CLI runs from a built dist/cli.js
-      folder: connectionConfig.migrationSourceDirectory,
-      // From src (app:command) the new file is picked up at once; from dist/ only after a build
-      skipVerify: true,
-    });
+      )[ConnectionNames.DefaultConnection].migrationSourceDirectory,
+      fileName,
+    );
+    writeFileSync(path, stub, { flag: 'wx' });
+    this.logger.log(`Created ${path}`, 'Migrator');
+    return path;
   }
 }

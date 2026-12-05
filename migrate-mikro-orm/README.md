@@ -1,8 +1,8 @@
 # Migration plan: Sequelize → MikroORM 7
 
 Status: **done** (2026-12-05), on branch `feature/oauth-hardening` (branched from
-`feature/migrate-mikro-orm` for the OAuth stage). Every phase is complete; MikroORM is the only ORM
-at runtime and Sequelize + umzug only run the migrations.
+`feature/migrate-mikro-orm` for the OAuth stage). Every phase is complete; MikroORM is the only ORM,
+and since phase 11 it also runs the migrations: Sequelize and umzug are gone.
 Plan written 2026-11-24 against `master` @ `3b87f62`.
 
 Docs:
@@ -146,6 +146,7 @@ Sequelize and MikroORM **run side by side** from phase 02 until phase 09 removes
 | 08  | [Database CLI next to the unchanged migrations](./08-migrations-and-cli.md)        | 03                             | ✅           |
 | 09  | [Remove Sequelize](./09-remove-sequelize.md)                                       | 05–08                          | ✅           |
 | 10  | [AGENTS.md, CI and final verification](./10-docs-ci-verification.md)               | all                            | ✅           |
+| 11  | [Migrations on MikroORM's migrator (Kysely builder)](./11-mikro-orm-migrator.md)   | 10                             | ✅           |
 
 Phases 06, 07 and 08 are independent of each other.
 
@@ -184,7 +185,7 @@ Phases 06, 07 and 08 are independent of each other.
 8. **The pagination response shape stays byte-for-byte** (`PaginationResource`). A small
    `paginate()` in `BaseRepository` replaces `nestjs-sequelize-paginate` and
    `PaginateOverwriteModule`.
-9. **The migration pattern does not change.** The six existing migrations, the
+9. **Superseded on 2026-12-05 by [phase 11](./11-mikro-orm-migrator.md)**: migrations moved to MikroORM's migrator with Kysely's schema builder (still hand-written). Original decision: **The migration pattern does not change.** The six existing migrations, the
    `export default { up, down }` format with `QueryInterface`, the umzug runner, the `SequelizeMeta`
    table, the stub and every migration command stay as they are:
    - the migrator builds its own **standalone, model-free `Sequelize` instance** from the same

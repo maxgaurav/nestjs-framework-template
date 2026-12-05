@@ -6,6 +6,7 @@ import type {
 } from '@mikro-orm/nestjs';
 import { PostgreSqlDriver } from '@mikro-orm/postgresql';
 import { ReflectMetadataProvider } from '@mikro-orm/decorators/legacy';
+import { Migrator } from '@mikro-orm/migrations';
 import { ClsServiceManager } from 'nestjs-cls';
 import { ConnectionNames } from '../../connection-names.js';
 import { DefaultConnectionEntities } from '../../entities/default-connection-entities.js';
@@ -45,6 +46,22 @@ export class DatabaseConfigService implements MikroOrmOptionsFactory<PostgreSqlD
       allowGlobalContext: false,
       // RequestContextMiddleware opens the context, reusing one that already exists
       registerRequestContext: false,
+      // Migration files are loaded with this import(): written here, it goes through the loader
+      // that runs the app (Vitest's, or register-ts under app:command), which maps the `.js`
+      // imports of a `.ts` migration
+      dynamicImportProvider: (id: string) => import(id),
+      extensions: [Migrator],
+      // Hand-written migrations (migration:make → edit → migration:run); entities never generate
+      // them, so there is no schema snapshot
+      migrations: {
+        path: config.migrationDirectory,
+        pathTs: config.migrationDirectory,
+        transactional: true,
+        allOrNothing: true,
+        snapshot: false,
+        snapshotOnMigrate: false,
+        silent: true,
+      },
       debug: config.debug ? ['query', 'query-params'] : false,
       colors: false,
       logger: this.logger(),

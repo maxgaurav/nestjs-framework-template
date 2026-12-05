@@ -22,7 +22,7 @@ export class AuthorizationChallengeEntity extends TimestampedEntity {
   @ManyToOne(() => UserEntity, {
     ref: true,
     deleteRule: 'cascade',
-    foreignKeyName: 'user_id_users_id_fk',
+    foreignKeyName: 'oauth_authorization_challenges_user_id_users_fk',
     index: 'oauth_authorization_challenges_user_id',
   })
   user!: Ref<UserEntity>;
@@ -30,7 +30,7 @@ export class AuthorizationChallengeEntity extends TimestampedEntity {
   @ManyToOne(() => ClientEntity, {
     ref: true,
     deleteRule: 'cascade',
-    foreignKeyName: 'client_id_oauth_clients_id_fk',
+    foreignKeyName: 'oauth_authorization_challenges_client_id_oauth_clients_fk',
     index: 'oauth_authorization_challenges_client_id',
   })
   client!: Ref<ClientEntity>;

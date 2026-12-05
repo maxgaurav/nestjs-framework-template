@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { RollbackMigrationService } from './rollback-migration.service.js';
-import { MigratorFactoryService } from '../../services/migrator-factory/migrator-factory.service.js';
+import { MigratorService } from '../../services/migrator/migrator.service.js';
 
 describe('RollbackMigrationService', () => {
   let service: RollbackMigrationService;
@@ -9,7 +9,7 @@ describe('RollbackMigrationService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RollbackMigrationService,
-        { provide: MigratorFactoryService, useValue: {} },
+        { provide: MigratorService, useValue: {} },
       ],
     }).compile();
 
