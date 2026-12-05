@@ -29,7 +29,7 @@ export class RedirectUriRegisteredValidator implements ValidatorConstraintInterf
    * @param validationArguments
    */
   @LoggingDecorator({
-    messageBefore: 'Checking the redirect url is registered for the client',
+    messageBefore: 'Checking the redirect URI is registered for the client',
   })
   public async validate(
     value: unknown,
@@ -50,7 +50,7 @@ export class RedirectUriRegisteredValidator implements ValidatorConstraintInterf
   }
 
   defaultMessage(): string {
-    return 'The redirect url is not registered for this client';
+    return 'The redirect URI is not registered for this client';
   }
 }
 

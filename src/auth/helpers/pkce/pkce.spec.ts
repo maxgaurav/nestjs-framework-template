@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { pkceVerifierMatches } from './pkce.js';
 
 describe('pkceVerifierMatches', () => {
@@ -7,18 +6,21 @@ describe('pkceVerifierMatches', () => {
   const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 
   it('matches the RFC 7636 S256 example', () => {
-    expect(pkceVerifierMatches(challenge, verifier, 'sha256')).toBe(true);
+    expect(pkceVerifierMatches(challenge, verifier)).toBe(true);
   });
 
-  it('refuses another verifier or algorithm', () => {
-    expect(pkceVerifierMatches(challenge, `${verifier}x`, 'sha256')).toBe(
-      false,
-    );
-    expect(pkceVerifierMatches(challenge, verifier, 'sha512')).toBe(false);
+  it('refuses another verifier', () => {
+    expect(pkceVerifierMatches(challenge, `${verifier}x`)).toBe(false);
   });
 
-  it('accepts a SHA-512 challenge in base64url', () => {
-    const sha512 = createHash('sha512').update(verifier).digest('base64url');
-    expect(pkceVerifierMatches(sha512, verifier, 'sha512')).toBe(true);
+  it('refuses the plain method: the verifier sent as its own challenge', () => {
+    expect(pkceVerifierMatches(verifier, verifier)).toBe(false);
   });
+
+  it.each(['short', 'x'.repeat(129), `${'a'.repeat(42)} `])(
+    'refuses a verifier outside RFC 7636 §4.1 (%j)',
+    (bad) => {
+      expect(pkceVerifierMatches(challenge, bad)).toBe(false);
+    },
+  );
 });

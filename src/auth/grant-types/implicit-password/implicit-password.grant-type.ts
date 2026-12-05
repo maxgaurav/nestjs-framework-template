@@ -35,7 +35,7 @@ export class ImplicitPasswordGrantType implements GrantTypeImplementation {
       'Oauth2: credentials provided are correct for email and password',
   })
   public async validate(
-    payload: Required<AccessTokenDto>,
+    payload: AccessTokenDto,
   ): Promise<{ client: ClientEntity; user: UserEntity }> {
     const client = await this.clientRepo.findForIdAndSecret(
       payload.client_id as string,

@@ -22,12 +22,10 @@ export class AuthorizationRedirector implements RedirectRouteExecutorInterface {
       .token;
     const url = new URL(response.redirect_uri);
     url.searchParams.append('code', response.id);
-    // Return the client's opaque state unchanged (RFC 6749 §4.1.2); it was read from the POST's
-    // query string before and always came back empty
-    url.searchParams.append(
-      'state',
-      typeof authorization.state === 'string' ? authorization.state : '',
-    );
+    // Return the client's opaque state unchanged, when it sent one (RFC 6749 §4.1.2)
+    if (typeof authorization.state === 'string') {
+      url.searchParams.append('state', authorization.state);
+    }
 
     return url.toString();
   }

@@ -1,138 +1,96 @@
-import { AccessTokenGuard } from './access-token.guard.js';
-import { AuthService } from '../../services/auth/auth.service.js';
+import { vi } from 'vitest';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { UserEntity } from '../../../databases/entities/user.entity.js';
+import type { ExecutionContext } from '@nestjs/common';
 import { firstValueFrom } from 'rxjs';
+import jwt from 'jsonwebtoken';
+import { AccessTokenGuard } from './access-token.guard.js';
+import type { AuthService } from '../../services/auth/auth.service.js';
+import type { UserEntity } from '../../../databases/entities/user.entity.js';
 
-const AcceptApplicationJson = 'application/json';
 describe('AccessTokenGuard', () => {
-  let guard: AccessTokenGuard;
+  const findUserByToken = vi.fn();
+  const guard = new AccessTokenGuard({
+    findUserByToken,
+  } as unknown as AuthService);
 
-  const authService: AuthService = {
-    findUserByToken: (value: any) => value,
-  } as any;
-
-  beforeEach(() => {
-    guard = new AccessTokenGuard(authService);
-  });
-
-  it('should be defined', () => {
-    expect(guard).toBeDefined();
-  });
-
-  it('should return bearer value from header', () => {
-    const headers = {
-      accept: AcceptApplicationJson,
-      authorization: 'Bearer test',
+  /** Runs the guard on a request with these headers */
+  const run = async (headers: Record<string, string | undefined>) => {
+    const request: { headers: typeof headers; user?: UserEntity } = {
+      headers: { accept: 'application/json', ...headers },
     };
-
-    expect(guard.getBearerToken(headers)).toEqual('test');
-  });
-
-  it('should throw not found exception when accept header is not correct', () => {
-    const headers = {
-      accept: '*/*',
-      authorization: 'Bearer test',
-    };
-
-    let errorThrown = false;
-    try {
-      guard.getBearerToken(headers);
-    } catch (err) {
-      if (err instanceof NotFoundException) {
-        errorThrown = true;
-      }
-    }
-
-    expect(errorThrown).toEqual(true);
-  });
-
-  it('should throw unauthorized exception when authorization is not type of string', () => {
-    const headers = {
-      accept: AcceptApplicationJson,
-      authorization: undefined,
-    };
-
-    let errorThrown = false;
-    try {
-      guard.getBearerToken(headers);
-    } catch (err) {
-      if (err instanceof UnauthorizedException) {
-        errorThrown = true;
-      }
-    }
-
-    expect(errorThrown).toEqual(true);
-  });
-
-  it('should throw unauthorized exception when authorization does not contain bearer content', () => {
-    const headers = {
-      accept: AcceptApplicationJson,
-      authorization: 'test',
-    };
-
-    let errorThrown = false;
-    try {
-      guard.getBearerToken(headers);
-    } catch (err) {
-      if (err instanceof UnauthorizedException) {
-        errorThrown = true;
-      }
-    }
-
-    expect(errorThrown).toEqual(true);
-  });
-
-  it('should map user to request when found and return true', async () => {
-    const request = { headers: { test: 'test' }, user: undefined };
+    const setHeader = vi.fn();
     const context = {
-      switchToHttp: () => ({ getRequest: () => request }),
-    };
+      switchToHttp: () => ({
+        getRequest: () => request,
+        getResponse: () => ({ setHeader }),
+      }),
+    } as unknown as ExecutionContext;
+    try {
+      const allowed = await firstValueFrom(guard.canActivate(context));
+      return { allowed, user: request.user, setHeader };
+    } catch (error) {
+      return { error, setHeader };
+    }
+  };
 
-    const getBearerSpy = vi
-      .spyOn(guard, 'getBearerToken')
-      .mockReturnValue('test');
-    const user: UserEntity = { id: 1 } as any;
+  afterEach(() => {
+    findUserByToken.mockReset();
+  });
 
-    const findTokenSpy = vi
-      .spyOn(authService, 'findUserByToken')
-      .mockReturnValue(Promise.resolve(user));
+  it('lets a valid bearer token through with its user', async () => {
+    const user = { id: 1 } as UserEntity;
+    findUserByToken.mockResolvedValue(user);
 
-    expect(await firstValueFrom(guard.canActivate(context as any))).toEqual(
-      true,
+    expect(await run({ authorization: 'Bearer token' })).toEqual(
+      expect.objectContaining({ allowed: true, user }),
     );
-    expect(getBearerSpy).toHaveBeenCalledWith(request.headers);
-    expect(findTokenSpy).toHaveBeenCalledWith('test');
-    expect(request.user).toEqual(user);
+    expect(findUserByToken).toHaveBeenCalledWith('token');
   });
 
-  it('should throw unauthorized error when user is null', async () => {
-    const request = { headers: { test: 'test' }, user: undefined };
-    const context = {
-      switchToHttp: () => ({ getRequest: () => request }),
-    };
+  it.each([undefined, 'Basic abc', 'token'])(
+    'answers 401 without an error code when no bearer token is sent (%j)',
+    async (authorization) => {
+      const result = await run({ authorization });
 
-    const getBearerSpy = vi
-      .spyOn(guard, 'getBearerToken')
-      .mockReturnValue('test');
+      expect(result.error).toBeInstanceOf(UnauthorizedException);
+      expect(result.setHeader).toHaveBeenCalledWith(
+        'WWW-Authenticate',
+        'Bearer',
+      );
+      expect(findUserByToken).not.toHaveBeenCalled();
+    },
+  );
 
-    const findTokenSpy = vi
-      .spyOn(authService, 'findUserByToken')
-      .mockReturnValue(Promise.resolve(null));
+  it.each([
+    [
+      'an unknown or expired token',
+      () => findUserByToken.mockResolvedValue(null),
+    ],
+    [
+      'a badly signed token',
+      () => findUserByToken.mockRejectedValue(new jwt.JsonWebTokenError('bad')),
+    ],
+  ])('answers 401 invalid_token for %s', async (_case, arrange) => {
+    arrange();
+    const result = await run({ authorization: 'Bearer token' });
 
-    let errorThrown = false;
+    expect(result.error).toBeInstanceOf(UnauthorizedException);
+    expect(result.setHeader).toHaveBeenCalledWith(
+      'WWW-Authenticate',
+      'Bearer error="invalid_token"',
+    );
+  });
 
-    try {
-      await firstValueFrom(guard.canActivate(context as any));
-    } catch (err) {
-      if (err instanceof UnauthorizedException) {
-        errorThrown = true;
-      }
-    }
+  it('passes other failures through', async () => {
+    const failure = new Error('database down');
+    findUserByToken.mockRejectedValue(failure);
 
-    expect(errorThrown).toEqual(true);
-    expect(getBearerSpy).toHaveBeenCalledWith(request.headers);
-    expect(findTokenSpy).toHaveBeenCalledWith('test');
-    expect(request.user).toEqual(undefined);
+    expect((await run({ authorization: 'Bearer token' })).error).toBe(failure);
+  });
+
+  it('answers 404 to a request that does not accept JSON', async () => {
+    expect((await run({ accept: '*/*' })).error).toBeInstanceOf(
+      NotFoundException,
+    );
   });
 });

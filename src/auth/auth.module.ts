@@ -19,13 +19,13 @@ import { TokenRequestService } from './services/token-request/token-request.serv
 import { AuthorizationCompletionService } from './services/authorization-completion/authorization-completion.service.js';
 import { TokenLifetimeWarningService } from './services/token-lifetime-warning/token-lifetime-warning.service.js';
 import { TokenIssuerService } from './services/token-issuer/token-issuer.service.js';
+import { AuthorizationRequestService } from './services/authorization-request/authorization-request.service.js';
 import { OauthController } from './controllers/oauth/oauth.controller.js';
 import { AuthorizationLoginService } from './services/authorization-login/authorization-login.service.js';
 import { AuthorizationRedirector } from './redirections/authorization/authorization.redirector.js';
 import { ImplicitPasswordGrantType } from './grant-types/implicit-password/implicit-password.grant-type.js';
 import { ClientIdExistsValidator } from './validators/client-id-exists/client-id-exists.validator.js';
 import { RedirectUriRegisteredValidator } from './validators/redirect-uri-registered/redirect-uri-registered.validator.js';
-import { ProofKeyExchangeGrantType } from './grant-types/proof-key-exchage/proof-key-exchange.grant-type.js';
 import { RefreshTokenGrantType } from './grant-types/refresh-token/refresh-token.grant-type.js';
 import { AuthorizationCodeGrantType } from './grant-types/authorization-code/authorization-code.grant-type.js';
 import { AuthorizationController } from './controllers/authorization/authorization.controller.js';
@@ -53,12 +53,12 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     TokenIssuerService,
     TokenLifetimeWarningService,
     AuthorizationCompletionService,
+    AuthorizationRequestService,
     AuthorizationLoginService,
     AuthorizationRedirector,
     ImplicitPasswordGrantType,
     ClientIdExistsValidator,
     RedirectUriRegisteredValidator,
-    ProofKeyExchangeGrantType,
     AuthorizationCodeGrantType,
     RefreshTokenGrantType,
     PasswordRedirector,

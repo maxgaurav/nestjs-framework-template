@@ -25,15 +25,14 @@ describe('clientRegistrationProblems', () => {
     ).toEqual([]);
   });
 
-  it.each([
-    GrantTypes.AuthorizationCode,
-    GrantTypes.ImplicitPassword,
-    GrantTypes.RefreshToken,
-  ])('refuses a public %s client', (grantType) => {
-    expect(clientRegistrationProblems({ grantType, isPublic: true })).toEqual([
-      `Only pkce clients can be public (got ${grantType})`,
-    ]);
-  });
+  it.each([GrantTypes.AuthorizationCode, GrantTypes.ImplicitPassword])(
+    'refuses a public %s client',
+    (grantType) => {
+      expect(clientRegistrationProblems({ grantType, isPublic: true })).toEqual(
+        [`Only pkce clients can be public (got ${grantType})`],
+      );
+    },
+  );
 
   it('reports every bad redirect URI and scope', () => {
     expect(

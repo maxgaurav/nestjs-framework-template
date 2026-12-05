@@ -11,7 +11,10 @@ import {
   hashClientSecret,
 } from '../../src/repositories/client/client.repository.js';
 import { ClientEntity } from '../../src/databases/entities/oauth/client.entity.js';
-import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
+import {
+  GrantTypes,
+  TokenGrantTypes,
+} from '../../src/auth/grant-types/grant-type-implementation.js';
 import { hash as hashBcrypt } from 'bcrypt';
 import { createHmac } from 'node:crypto';
 import { AuthService } from '../../src/auth/services/auth/auth.service.js';
@@ -61,9 +64,7 @@ describe('OAuth token endpoints (e2e)', () => {
         registration,
       );
       const user = await userFactory(app, { password });
-      const response = await passwordGrant(client, user).expect(
-        HttpStatus.CREATED,
-      );
+      const response = await passwordGrant(client, user).expect(HttpStatus.OK);
       return response.body as {
         access_token: string;
         refresh_token: string;
@@ -128,7 +129,7 @@ describe('OAuth token endpoints (e2e)', () => {
         const user = await userFactory(app, { password });
 
         const response = await passwordGrant(client, user).expect(
-          HttpStatus.CREATED,
+          HttpStatus.OK,
         );
         expect(response.body).toEqual(
           expect.objectContaining({
@@ -165,10 +166,10 @@ describe('OAuth token endpoints (e2e)', () => {
           .expect(HttpStatus.UNPROCESSABLE_ENTITY);
         expect(await storedHash()).toEqual(bcryptHash);
 
-        await passwordGrant(client, user).expect(HttpStatus.CREATED);
+        await passwordGrant(client, user).expect(HttpStatus.OK);
         expect(await storedHash()).toMatch(/^\$argon2id\$v=19\$/);
         // ...and the new hash works
-        await passwordGrant(client, user).expect(HttpStatus.CREATED);
+        await passwordGrant(client, user).expect(HttpStatus.OK);
       }));
 
     it('marks successful and failed token responses as not cacheable', () =>
@@ -177,7 +178,7 @@ describe('OAuth token endpoints (e2e)', () => {
         const user = await userFactory(app, { password });
 
         for (const response of [
-          await passwordGrant(client, user).expect(HttpStatus.CREATED),
+          await passwordGrant(client, user).expect(HttpStatus.OK),
           await passwordGrant(
             Object.assign(client, { plainSecret: 'wrong' }),
             user,
@@ -186,7 +187,7 @@ describe('OAuth token endpoints (e2e)', () => {
             .post('/oauth/token')
             .set('Accept', 'application/json')
             .send({})
-            .expect(HttpStatus.UNPROCESSABLE_ENTITY),
+            .expect(HttpStatus.BAD_REQUEST),
         ]) {
           expect(response.headers['cache-control']).toEqual('no-store');
           expect(response.headers['pragma']).toEqual('no-cache');
@@ -243,7 +244,7 @@ describe('OAuth token endpoints (e2e)', () => {
     managedTransaction(app, async (em) => {
       const client = await clientFactory(app, GrantTypes.ImplicitPassword);
       const user = await userFactory(app, { password });
-      await passwordGrant(client, user).expect(HttpStatus.CREATED);
+      await passwordGrant(client, user).expect(HttpStatus.OK);
 
       em.clear();
       const issued = await em.findOne(AccessTokenEntity, { user: user.id });
@@ -267,7 +268,7 @@ describe('OAuth token endpoints (e2e)', () => {
         const client = await clientFactory(app, GrantTypes.ImplicitPassword);
         const user = await userFactory(app, { password });
         const response = await passwordGrant(client, user).expect(
-          HttpStatus.CREATED,
+          HttpStatus.OK,
         );
 
         for (const token of [
@@ -286,7 +287,7 @@ describe('OAuth token endpoints (e2e)', () => {
       managedTransaction(app, async (em) => {
         const client = await clientFactory(app, GrantTypes.ImplicitPassword);
         const user = await userFactory(app, { password });
-        await passwordGrant(client, user).expect(HttpStatus.CREATED);
+        await passwordGrant(client, user).expect(HttpStatus.OK);
         const issued = await em.findOne(AccessTokenEntity, { user: user.id });
 
         const encode = (value: object | string) =>
@@ -308,7 +309,7 @@ describe('OAuth token endpoints (e2e)', () => {
         .post('/oauth/token')
         .set('Accept', 'application/json')
         .send({
-          grant_type: GrantTypes.RefreshToken,
+          grant_type: TokenGrantTypes.RefreshToken,
           refresh_token: refreshToken,
           client_id: client.id,
           client_secret: client.plainSecret,
@@ -321,9 +322,7 @@ describe('OAuth token endpoints (e2e)', () => {
         registration,
       );
       const user = await userFactory(app, { password });
-      const response = await passwordGrant(client, user).expect(
-        HttpStatus.CREATED,
-      );
+      const response = await passwordGrant(client, user).expect(HttpStatus.OK);
       return {
         client,
         user,
@@ -337,7 +336,7 @@ describe('OAuth token endpoints (e2e)', () => {
         const { client, refreshToken } = await issueTokens();
 
         const response = await refreshGrant(client, refreshToken).expect(
-          HttpStatus.CREATED,
+          HttpStatus.OK,
         );
 
         expect(response.body).toEqual(
@@ -356,7 +355,7 @@ describe('OAuth token endpoints (e2e)', () => {
         expect(await authenticates(accessToken)).toBe(true);
 
         const rotated = await refreshGrant(client, refreshToken).expect(
-          HttpStatus.CREATED,
+          HttpStatus.OK,
         );
 
         expect(await authenticates(accessToken)).toBe(false);
@@ -369,11 +368,11 @@ describe('OAuth token endpoints (e2e)', () => {
       managedTransaction(app, async () => {
         const { client, refreshToken } = await issueTokens();
         const first = await refreshGrant(client, refreshToken).expect(
-          HttpStatus.CREATED,
+          HttpStatus.OK,
         );
 
         const again = await refreshGrant(client, refreshToken).expect(
-          HttpStatus.CREATED,
+          HttpStatus.OK,
         );
 
         expect(tokenId(again.body.access_token as string)).toEqual(
@@ -388,16 +387,23 @@ describe('OAuth token endpoints (e2e)', () => {
       managedTransaction(app, async (em) => {
         const { client, refreshToken } = await issueTokens();
         const successor = await refreshGrant(client, refreshToken).expect(
-          HttpStatus.CREATED,
+          HttpStatus.OK,
         );
         await em.execute(
           `update oauth_refresh_tokens set rotated_at = now() - interval '31 seconds' where id = ?`,
           [tokenId(refreshToken)],
         );
 
-        await refreshGrant(client, refreshToken).expect(
-          HttpStatus.UNPROCESSABLE_ENTITY,
-        );
+        expect(
+          (
+            await refreshGrant(client, refreshToken).expect(
+              HttpStatus.BAD_REQUEST,
+            )
+          ).body,
+        ).toEqual({
+          error: 'invalid_grant',
+          error_description: expect.any(String),
+        });
 
         // The successor pair, which a thief may hold, is revoked too
         expect(await authenticates(successor.body.access_token as string)).toBe(
@@ -406,7 +412,7 @@ describe('OAuth token endpoints (e2e)', () => {
         await refreshGrant(
           client,
           successor.body.refresh_token as string,
-        ).expect(HttpStatus.UNPROCESSABLE_ENTITY);
+        ).expect(HttpStatus.BAD_REQUEST);
       }));
 
     // Regression: consumeToken gave the access token the refresh lifetime and vice versa
@@ -417,7 +423,7 @@ describe('OAuth token endpoints (e2e)', () => {
           refreshTtl: (2 * DAY) / 1000,
         });
         const rotated = await refreshGrant(client, refreshToken).expect(
-          HttpStatus.CREATED,
+          HttpStatus.OK,
         );
 
         em.clear();
@@ -448,9 +454,10 @@ describe('OAuth token endpoints (e2e)', () => {
           GrantTypes.ImplicitPassword,
         );
 
-        await refreshGrant(otherClient, refreshToken).expect(
-          HttpStatus.UNPROCESSABLE_ENTITY,
+        const response = await refreshGrant(otherClient, refreshToken).expect(
+          HttpStatus.BAD_REQUEST,
         );
+        expect(response.body.error).toEqual('invalid_grant');
       }));
 
     it('rejects a client revoked after the tokens were issued', () =>
@@ -459,18 +466,21 @@ describe('OAuth token endpoints (e2e)', () => {
         app.get(ClientRepository).revoke(client);
         await em.flush();
 
-        await refreshGrant(client, refreshToken).expect(
-          HttpStatus.UNPROCESSABLE_ENTITY,
+        // A revoked client no longer authenticates
+        const response = await refreshGrant(client, refreshToken).expect(
+          HttpStatus.UNAUTHORIZED,
         );
+        expect(response.body.error).toEqual('invalid_client');
       }));
 
     it('rejects a malformed or forged refresh token without a server error', () =>
       managedTransaction(app, async () => {
         const { client } = await issueTokens();
 
-        await refreshGrant(client, 'not-a-jwt').expect(
-          HttpStatus.UNPROCESSABLE_ENTITY,
+        const response = await refreshGrant(client, 'not-a-jwt').expect(
+          HttpStatus.BAD_REQUEST,
         );
+        expect(response.body.error).toEqual('invalid_grant');
       }));
 
     it('requires the refresh token for this grant', () =>
@@ -481,12 +491,15 @@ describe('OAuth token endpoints (e2e)', () => {
           .post('/oauth/token')
           .set('Accept', 'application/json')
           .send({
-            grant_type: GrantTypes.RefreshToken,
+            grant_type: TokenGrantTypes.RefreshToken,
             client_id: client.id,
             client_secret: client.plainSecret,
           })
-          .expect(HttpStatus.UNPROCESSABLE_ENTITY);
-        expect(response.body.errors.refresh_token).toBeDefined();
+          .expect(HttpStatus.BAD_REQUEST);
+        expect(response.body).toEqual({
+          error: 'invalid_request',
+          error_description: expect.stringContaining('refresh_token'),
+        });
       }));
 
     // Real commits: with the test transaction, both requests would share one connection and the
@@ -500,9 +513,7 @@ describe('OAuth token endpoints (e2e)', () => {
         user = await userFactory(app, { password });
       });
       try {
-        const issued = await passwordGrant(client, user).expect(
-          HttpStatus.CREATED,
-        );
+        const issued = await passwordGrant(client, user).expect(HttpStatus.OK);
         const refreshToken = issued.body.refresh_token as string;
 
         const [one, two] = await Promise.all([
@@ -511,8 +522,8 @@ describe('OAuth token endpoints (e2e)', () => {
         ]);
 
         expect([one.status, two.status]).toEqual([
-          HttpStatus.CREATED,
-          HttpStatus.CREATED,
+          HttpStatus.OK,
+          HttpStatus.OK,
         ]);
         expect(tokenId(one.body.refresh_token as string)).toEqual(
           tokenId(two.body.refresh_token as string),

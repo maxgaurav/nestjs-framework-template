@@ -19,6 +19,8 @@ import { OldInputsInterceptor } from '../../../session-manager/interceptors/old-
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
 import { AuthorizationRequestErrorFilter } from '../../filters/authorization-request-error/authorization-request-error.filter.js';
 import { AuthorizationDto } from '../../dtos/authorization.dto.js';
+import { AuthorizationRedirectErrorFilter } from '../../filters/authorization-redirect-error/authorization-redirect-error.filter.js';
+import { AuthorizationRequestService } from '../../services/authorization-request/authorization-request.service.js';
 import { RedirectGenerator } from '../../../common/decorators/redirect-generator.decorator.js';
 import { AuthorizationRedirector } from '../../redirections/authorization/authorization.redirector.js';
 import { AuthorizationGuard } from '../../guards/authorization/authorization.guard.js';
@@ -48,9 +50,10 @@ export class AuthorizationController {
   constructor(
     protected readonly hashEncrypt: HashEncryptService,
     protected readonly authorizationCompletion: AuthorizationCompletionService,
+    protected readonly authorizationRequests: AuthorizationRequestService,
   ) {}
 
-  @UseFilters(AuthorizationRequestErrorFilter)
+  @UseFilters(AuthorizationRequestErrorFilter, AuthorizationRedirectErrorFilter)
   @UseInterceptors(SessionErrorValidationInterceptor, OldInputsInterceptor)
   @Render('authorization/login')
   @Get()
@@ -61,6 +64,8 @@ export class AuthorizationController {
     @Query() grantContent: AuthorizationDto,
     @SessionDecorator() session: Session & Partial<SessionData>,
   ) {
+    // Refusals from here on go back to the client's (now verified) redirect URI
+    await this.authorizationRequests.assertAcceptable(grantContent);
     // Read by later steps after redirects (MFA, Google, magic link); cleared when a code is issued
     session.authorizationRequest = {
       request: grantContent,

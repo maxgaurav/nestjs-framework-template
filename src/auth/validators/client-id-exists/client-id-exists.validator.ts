@@ -1,14 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import {
   isUUID,
-  type ValidationArguments,
   ValidatorConstraint,
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { ValidatorDecorator } from '../../../helpers/base-validator/base-validator.js';
 import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
-import { GrantTypes } from '../../grant-types/grant-type-implementation.js';
 
 @ValidatorConstraint({ async: true, name: 'ClientIdExists' })
 @Injectable()
@@ -23,31 +21,18 @@ export class ClientIdExistsValidator implements ValidatorConstraintInterface {
   @LoggingDecorator({
     messageBefore: 'Checking if client id is valid',
   })
-  public async validate(
-    value: string | null | undefined,
-    validationArguments: ValidationArguments,
-  ): Promise<boolean> {
+  public async validate(value: string | null | undefined): Promise<boolean> {
     // Not a UUID: @IsUUID reports it, and the lookup would fail in the database (500)
     if (!value || !isUUID(value)) {
       return true;
     }
 
-    const grantType: GrantTypes | undefined | null = (
-      validationArguments.object as never as {
-        grant_type: GrantTypes | undefined | null;
-      }
-    ).grant_type;
-
-    if (!grantType) {
-      return true;
-    }
-
+    // An active client. Whether it may use the authorization page is checked once the redirect
+    // URI is known to be its own, so that refusal can go back to the client
+    // (AuthorizationRequestService).
     return this.clientRepo
       .find(value)
-      .then(
-        (result) =>
-          !!result && !result.is_revoked && result.grant_type === grantType,
-      );
+      .then((result) => !!result && !result.is_revoked);
   }
 
   defaultMessage(): string {

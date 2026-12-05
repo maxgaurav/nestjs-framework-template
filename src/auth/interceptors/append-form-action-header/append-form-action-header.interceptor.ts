@@ -34,14 +34,13 @@ export class AppendFormActionHeaderInterceptor implements NestInterceptor {
       )
       .pipe(
         map((authorizationDto) => {
-          console.log(authorizationDto);
           response.setHeader(
             'content-security-policy',
             contentSecurityHeader
               .toString()
               .replace(
                 `form-action 'self'`,
-                `form-action 'self' ${authorizationDto.redirect_url}`,
+                `form-action 'self' ${authorizationDto.redirect_uri}`,
               ),
           );
           return true;
