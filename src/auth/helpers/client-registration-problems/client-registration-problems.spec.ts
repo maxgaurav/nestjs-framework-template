@@ -1,8 +1,11 @@
 import { GrantTypes } from '../../grant-types/grant-type-implementation.js';
 import {
   clientRegistrationProblems,
+  tokenDeliveryProblems,
+  type TokenDeliveryState,
   usesRedirectUris,
 } from './client-registration-problems.js';
+import { TokenDelivery } from '../token-delivery/token-delivery.js';
 
 describe('clientRegistrationProblems', () => {
   it('accepts a public PKCE client with redirect URIs and scopes', () => {
@@ -55,5 +58,56 @@ describe('clientRegistrationProblems', () => {
     expect(usesRedirectUris(GrantTypes.PKCE)).toBe(true);
     expect(usesRedirectUris(GrantTypes.AuthorizationCode)).toBe(true);
     expect(usesRedirectUris(GrantTypes.ImplicitPassword)).toBe(false);
+  });
+});
+
+describe('tokenDeliveryProblems', () => {
+  const cookieClient: TokenDeliveryState = {
+    grantType: GrantTypes.PKCE,
+    isPublic: true,
+    tokenDelivery: TokenDelivery.Cookie,
+    cookieSlug: 'app',
+    allowedOrigins: ['https://app.example.com'],
+  };
+  const bodyClient: TokenDeliveryState = {
+    grantType: GrantTypes.AuthorizationCode,
+    isPublic: false,
+    tokenDelivery: TokenDelivery.Body,
+    cookieSlug: null,
+    allowedOrigins: [],
+  };
+
+  it('accepts a public pkce cookie client with a slug and an origin', () => {
+    expect(tokenDeliveryProblems(cookieClient)).toEqual([]);
+  });
+
+  it('accepts a body client without cookie settings', () => {
+    expect(tokenDeliveryProblems(bodyClient)).toEqual([]);
+  });
+
+  it.each([
+    [{ isPublic: false }, 'public pkce clients only'],
+    [{ grantType: GrantTypes.AuthorizationCode }, 'public pkce clients only'],
+    [{ cookieSlug: null }, 'cookie slug'],
+    [{ cookieSlug: 'App' }, 'cookie slug'],
+    [{ cookieSlug: 'a'.repeat(21) }, 'cookie slug'],
+    [{ allowedOrigins: [] }, 'at least one allowed origin'],
+  ])('refuses a cookie client with %j', (change, problem) => {
+    expect(tokenDeliveryProblems({ ...cookieClient, ...change })).toEqual([
+      expect.stringContaining(problem),
+    ]);
+  });
+
+  it('refuses cookie settings on a body client', () => {
+    expect(
+      tokenDeliveryProblems({
+        ...bodyClient,
+        cookieSlug: 'app',
+        allowedOrigins: ['https://app.example.com'],
+      }),
+    ).toEqual([
+      'Only cookie clients have a cookie slug',
+      'Only cookie clients have allowed origins',
+    ]);
   });
 });

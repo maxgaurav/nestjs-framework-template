@@ -1,6 +1,7 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
 import { $enum } from 'ts-enum-util';
 import { GenerateClientService } from './generate-client.service.js';
+import { TokenDelivery } from '../../../../auth/helpers/token-delivery/token-delivery.js';
 import { parseTokenTtl } from '../../../../auth/helpers/token-lifetime/token-lifetime.js';
 import { GrantTypes } from '../../../../auth/grant-types/grant-type-implementation.js';
 
@@ -8,6 +9,9 @@ interface GenerateClientOptions {
   redirectUri?: string[];
   public?: boolean;
   scope?: string[];
+  tokenDelivery?: TokenDelivery;
+  cookieSlug?: string;
+  origin?: string[];
   /** Validated `seconds|none`: nest-commander turns a parser's null into "" */
   accessTtl?: string;
   refreshTtl?: string;
@@ -43,6 +47,9 @@ export class GenerateClientCommand extends CommandRunner {
       redirectUris: options.redirectUri ?? [],
       isPublic: options.public ?? false,
       scopes: options.scope ?? [],
+      tokenDelivery: options.tokenDelivery ?? TokenDelivery.Body,
+      cookieSlug: options.cookieSlug ?? null,
+      allowedOrigins: options.origin ?? [],
       ...(options.accessTtl === undefined
         ? {}
         : { accessTtl: parseTokenTtl(options.accessTtl) }),
@@ -75,6 +82,36 @@ export class GenerateClientCommand extends CommandRunner {
   })
   parseScope(value: string, previous: string[] = []): string[] {
     return [...previous, value];
+  }
+
+  @Option({
+    flags: '--origin <origin>',
+    description:
+      "An origin a cookie client's requests come from (https://host[:port]); repeat for more",
+  })
+  parseOrigin(value: string, previous: string[] = []): string[] {
+    return [...previous, value];
+  }
+
+  @Option({
+    flags: '--token-delivery <delivery>',
+    description: `Where tokens go: ${Object.values(TokenDelivery).join(' or ')} (default body; cookie: SPAs on our subdomains)`,
+  })
+  parseTokenDelivery(value: string): TokenDelivery {
+    if (!$enum(TokenDelivery).isValue(value)) {
+      throw new Error(
+        `Invalid token delivery "${value}". Allowed: ${Object.values(TokenDelivery).join(', ')}`,
+      );
+    }
+    return value;
+  }
+
+  @Option({
+    flags: '--cookie-slug <slug>',
+    description: "Names a cookie client's cookies (1 to 20 a-z, 0-9, -)",
+  })
+  parseCookieSlug(value: string): string {
+    return value;
   }
 
   @Option({

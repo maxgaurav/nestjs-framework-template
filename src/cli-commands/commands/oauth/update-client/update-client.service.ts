@@ -7,7 +7,12 @@ import {
   ClientRepository,
 } from '../../../../repositories/client/client.repository.js';
 import { ClientEntity } from '../../../../databases/entities/oauth/client.entity.js';
-import { clientRegistrationProblems } from '../../../../auth/helpers/client-registration-problems/client-registration-problems.js';
+import {
+  clientRegistrationProblems,
+  tokenDeliveryProblems,
+} from '../../../../auth/helpers/client-registration-problems/client-registration-problems.js';
+import { TokenDelivery } from '../../../../auth/helpers/token-delivery/token-delivery.js';
+import { assertNoCookieConflicts } from '../cookie-conflicts.js';
 
 @Injectable()
 export class UpdateClientService {
@@ -32,21 +37,29 @@ export class UpdateClientService {
       changes.removeRedirectUris,
       changes.addScopes,
       changes.removeScopes,
+      changes.addOrigins,
+      changes.removeOrigins,
     ];
-    const lifetimes = [changes.accessTtl, changes.refreshTtl];
+    const values = [
+      changes.accessTtl,
+      changes.refreshTtl,
+      changes.tokenDelivery,
+      changes.cookieSlug,
+    ];
     if (
       !rotateSecret &&
       lists.every((list) => !list?.length) &&
-      lifetimes.every((ttl) => ttl === undefined)
+      values.every((value) => value === undefined)
     ) {
       throw new Error(
-        'Nothing to change: pass --add-redirect-uri, --remove-redirect-uri, --add-scope, --remove-scope, --access-ttl, --refresh-ttl or --rotate-secret',
+        'Nothing to change: pass --add-redirect-uri, --remove-redirect-uri, --add-scope, --remove-scope, --add-origin, --remove-origin, --token-delivery, --cookie-slug, --access-ttl, --refresh-ttl or --rotate-secret',
       );
     }
     // Only added values are checked: removing a value that no longer passes must stay possible
     const problems = clientRegistrationProblems({
       redirectUris: changes.addRedirectUris ?? [],
       scopes: changes.addScopes ?? [],
+      allowedOrigins: changes.addOrigins ?? [],
     });
     if (problems.length > 0) {
       throw new Error(
@@ -68,6 +81,27 @@ export class UpdateClientService {
         }
 
         this.clientRepo.updateRegistration(client, changes);
+        // The delivery settings are checked as they stand after the change
+        const deliveryProblems = tokenDeliveryProblems({
+          grantType: client.grant_type,
+          isPublic: client.is_public,
+          tokenDelivery: client.token_delivery,
+          cookieSlug: client.cookie_slug,
+          allowedOrigins: client.allowed_origins,
+        });
+        if (deliveryProblems.length > 0) {
+          throw new Error(
+            `Invalid client registration:\n- ${deliveryProblems.join('\n- ')}`,
+          );
+        }
+        if (client.token_delivery === TokenDelivery.Cookie) {
+          await assertNoCookieConflicts(
+            this.clientRepo,
+            client.allowed_origins,
+            client.cookie_slug,
+            client.id,
+          );
+        }
         return {
           client,
           secret: rotateSecret ? this.clientRepo.rotateSecret(client) : null,
@@ -85,6 +119,9 @@ export class UpdateClientService {
         scopes: updated.scopes,
         accessTtl: updated.access_ttl,
         refreshTtl: updated.refresh_ttl,
+        tokenDelivery: updated.token_delivery,
+        cookieSlug: updated.cookie_slug,
+        allowedOrigins: updated.allowed_origins,
       },
       'Client',
     );

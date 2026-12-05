@@ -1,49 +1,88 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { from, Observable, throwError } from 'rxjs';
 import type { Request, Response } from 'express';
-import { catchError, map } from 'rxjs/operators';
-import { AuthService } from '../../services/auth/auth.service.js';
-import { IncomingHttpHeaders } from 'http2';
+import type { IncomingHttpHeaders } from 'http2';
 import jwt from 'jsonwebtoken';
+import { AuthService } from '../../services/auth/auth.service.js';
+import { ClientRepository } from '../../../repositories/client/client.repository.js';
+import { TokenCookiesService } from '../../services/token-cookies/token-cookies.service.js';
+import type { ClientEntity } from '../../../databases/entities/oauth/client.entity.js';
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * API authentication with an access token:
+ * - an `Authorization: Bearer` header (native apps, servers) wins;
+ * - otherwise a cookie client's `__Host-at-<slug>` cookie, the client found by the request's
+ *   `Origin` (never `Referer`). The token must belong to that client, and a state-changing
+ *   request must be `Content-Type: application/json` (a CORS preflight a cross-site form cannot
+ *   skip).
+ *
+ * 401s carry RFC 6750 `WWW-Authenticate`.
+ */
 @Injectable()
 export class AccessTokenGuard implements CanActivate {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly clientRepo: ClientRepository,
+    private readonly tokenCookies: TokenCookiesService,
+  ) {}
 
-  canActivate(context: ExecutionContext): Observable<boolean> {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
     const response = context.switchToHttp().getResponse<Response>();
-    const token = this.getBearerToken(request.headers);
-    if (token === null) {
-      // RFC 6750 §3.1: no credentials, so no error code
-      response.setHeader('WWW-Authenticate', 'Bearer');
-      throw new UnauthorizedException();
-    }
-    const invalidToken = () => {
-      response.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"');
+    const unauthorized = (error: boolean) => {
+      response.setHeader(
+        'WWW-Authenticate',
+        error ? 'Bearer error="invalid_token"' : 'Bearer',
+      );
       return new UnauthorizedException();
     };
 
-    return from(this.authService.findUserByToken(token)).pipe(
-      map((user) => {
-        if (!user) {
-          throw invalidToken();
-        }
-        request.user = user;
-        return true;
-      }),
-      catchError((err: Error) =>
-        throwError(() =>
-          err instanceof jwt.JsonWebTokenError ? invalidToken() : err,
-        ),
-      ),
-    );
+    let token = this.getBearerToken(request.headers);
+    let cookieClient: ClientEntity | null = null;
+    if (token === null) {
+      cookieClient = await this.cookieClientOf(request);
+      token = cookieClient
+        ? this.tokenCookies.accessToken(request, cookieClient)
+        : null;
+      if (token === null) {
+        // RFC 6750 §3.1: no credentials, so no error code
+        throw unauthorized(false);
+      }
+      if (!this.sendsJson(request)) {
+        throw new ForbiddenException(
+          'Cookie-authenticated changes must be sent as application/json',
+        );
+      }
+    }
+
+    let accessToken;
+    try {
+      accessToken = await this.authService.findActiveAccessToken(token);
+    } catch (error) {
+      throw error instanceof jwt.JsonWebTokenError ? unauthorized(true) : error;
+    }
+    const user = accessToken?.user?.$;
+    if (
+      !accessToken ||
+      !user ||
+      (cookieClient !== null && accessToken.client.id !== cookieClient.id)
+    ) {
+      throw unauthorized(true);
+    }
+    request.user = user;
+    request.accessToken = accessToken;
+    if (cookieClient) {
+      request.cookieClient = cookieClient;
+    }
+    return true;
   }
 
   /**
@@ -64,5 +103,21 @@ export class AccessTokenGuard implements CanActivate {
     }
 
     return authorization.slice(7);
+  }
+
+  private cookieClientOf(request: Request): Promise<ClientEntity | null> {
+    const origin = request.headers.origin;
+    return origin
+      ? this.clientRepo.findCookieClientForOrigin(origin)
+      : Promise.resolve(null);
+  }
+
+  private sendsJson(request: Request): boolean {
+    return (
+      SAFE_METHODS.has(request.method.toUpperCase()) ||
+      (request.headers['content-type'] ?? '')
+        .toLowerCase()
+        .startsWith('application/json')
+    );
   }
 }

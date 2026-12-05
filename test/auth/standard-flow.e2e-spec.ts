@@ -14,6 +14,7 @@ import {
   TokenGrantTypes,
 } from '../../src/auth/grant-types/grant-type-implementation.js';
 import { BearerProbeModule } from './bearer-probe.module.js';
+import { authorizeInBrowser } from './authorize-in-browser.js';
 import type { UserEntity } from '../../src/databases/entities/user.entity.js';
 
 /**
@@ -38,50 +39,11 @@ describe('Standard OAuth flow (e2e)', () => {
   const basic = (id: string, secret: string) =>
     `Basic ${Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret)}`).toString('base64')}`;
 
-  /** Authorize → sign in on the authorization page → the redirect back to the client */
-  const authorize = async (
+  const authorize = (
     client: TestClient,
     user: UserEntity,
     query: Record<string, string> = {},
-  ): Promise<URL> => {
-    const browser = request.agent(app.getHttpServer());
-    const page = await browser
-      .get('/oauth/authorization')
-      .query({
-        response_type: 'code',
-        client_id: client.id,
-        redirect_uri: TEST_REDIRECT_URI,
-        state: 'af0ifjsldkj',
-        ...query,
-      })
-      .set('Accept', 'text/html')
-      .expect(HttpStatus.OK);
-    const token = /name="token" value="([^"]+)"/.exec(page.text)?.[1];
-    const emailStep = await browser
-      .post('/oauth/authorization/password')
-      .type('form')
-      .set('Accept', 'text/html')
-      .send({ token, email: user.email })
-      .expect(HttpStatus.FOUND);
-    const passwordUrl = new URL(
-      emailStep.headers['location'] as string,
-      'http://x',
-    );
-    const passwordPage = await browser
-      .get(passwordUrl.pathname + passwordUrl.search)
-      .set('Accept', 'text/html')
-      .expect(HttpStatus.OK);
-    const passwordToken = /name="token" value="([^"]+)"/.exec(
-      passwordPage.text,
-    )?.[1];
-    const login = await browser
-      .post('/oauth/authorization/login')
-      .type('form')
-      .set('Accept', 'text/html')
-      .send({ token: passwordToken, email: user.email, password })
-      .expect(HttpStatus.FOUND);
-    return new URL(login.headers['location'] as string);
-  };
+  ) => authorizeInBrowser(app, client, user, password, query);
 
   /** A form-urlencoded token request, as client libraries send it (no Accept header) */
   const tokenRequest = (

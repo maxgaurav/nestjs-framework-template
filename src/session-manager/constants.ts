@@ -12,6 +12,7 @@ export const USE_SESSION = 'session-manager:use-session';
 export const STATELESS_ROUTES: readonly string[] = [
   'api/{*splat}',
   'oauth/token',
+  'oauth/logout',
   'health',
   'files/{*splat}',
   'storage/{*splat}',

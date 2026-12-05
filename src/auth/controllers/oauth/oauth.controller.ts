@@ -6,13 +6,25 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Query,
+  Req,
+  Res,
   UseFilters,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { OAuthErrorFilter } from '../../filters/oauth-error/oauth-error.filter.js';
 import { LoginAccessTokenGuard } from '../../guards/login-access-token/login-access-token.guard.js';
-import { AuthService } from '../../services/auth/auth.service.js';
+import {
+  type BearerTokenResult,
+  type CookieTokenResult,
+  TokenResponseService,
+} from '../../services/token-response/token-response.service.js';
+import { LogoutService } from '../../services/logout/logout.service.js';
+import { LogoutQueryDto } from '../../dtos/logout-query.dto.js';
+import { AccessTokenGuard } from '../../guards/access-token/access-token.guard.js';
+import type { AccessTokenEntity } from '../../../databases/entities/oauth/access-token.entity.js';
+import type { Request, Response } from 'express';
 import { TokenIssuerService } from '../../services/token-issuer/token-issuer.service.js';
 import { TransactionInterceptor } from '../../../transaction-manager/interceptors/transaction/transaction.interceptor.js';
 import type { GrantTypeResult } from '../../grant-types/grant-type-implementation.js';
@@ -20,6 +32,7 @@ import {
   ApiBadRequestResponse,
   ApiBody,
   ApiConsumes,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiProperty,
   ApiPropertyOptional,
@@ -27,18 +40,6 @@ import {
 } from '@nestjs/swagger';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
-
-export interface BearerTokenResult {
-  access_token: string;
-  token_type: 'Bearer';
-  /** Seconds until the access token expires; left out when it never does */
-  expires_in?: number;
-  refresh_token: string;
-  /** The access token's expiry as a date; `null` when it never expires */
-  expires_at: Date | string | null;
-  /** Same as `token_type` */
-  type: 'Bearer';
-}
 
 class BearerTokenResponse implements BearerTokenResult {
   @ApiProperty()
@@ -91,8 +92,9 @@ class OAuthErrorResponse {
 @Controller('oauth')
 export class OauthController {
   constructor(
-    private authService: AuthService,
     private tokenIssuer: TokenIssuerService,
+    private tokenResponses: TokenResponseService,
+    private logoutService: LogoutService,
   ) {}
 
   /**
@@ -124,26 +126,32 @@ export class OauthController {
   })
   public async token(
     @TokenGrant() grant: GrantTypeResult,
-  ): Promise<BearerTokenResult> {
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<BearerTokenResult | CookieTokenResult> {
     // A refresh rotates the presented token; any other grant starts a new token family
-    const { accessToken, refreshToken } =
-      await this.tokenIssuer.forGrant(grant);
-    const expiresAt = accessToken.expires_at;
+    const pair = await this.tokenIssuer.forGrant(grant);
+    return this.tokenResponses.respond(grant, pair, request, response);
+  }
 
-    return {
-      access_token: await this.authService.createBearerToken(accessToken),
-      token_type: 'Bearer',
-      ...(expiresAt === null
-        ? {}
-        : {
-            expires_in: Math.max(
-              0,
-              Math.round((expiresAt.getTime() - Date.now()) / 1000),
-            ),
-          }),
-      refresh_token: await this.authService.createBearerToken(refreshToken),
-      expires_at: expiresAt,
-      type: 'Bearer',
-    };
+  /**
+   * Signs out of this app (the token family the request authenticated with), or everywhere.
+   * A cookie client's cookies are cleared. Authenticates like any API route.
+   */
+  @ApiNoContentResponse()
+  @UseGuards(AccessTokenGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Post('logout')
+  public logout(
+    @Query() query: LogoutQueryDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    return this.logoutService.logout(
+      request.accessToken as AccessTokenEntity,
+      request.cookieClient ?? null,
+      query.everywhere === '1',
+      response,
+    );
   }
 }

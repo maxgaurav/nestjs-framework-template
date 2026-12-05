@@ -105,13 +105,19 @@ export class AuthService {
   public async findUserByToken(
     bearerToken: string,
   ): Promise<UserEntity | null> {
-    const decodedId: string =
-      await this.jwtService.verifyAsync<never>(bearerToken);
-
-    const accessToken =
-      await this.accessTokenRepo.findForActiveState(decodedId);
+    const accessToken = await this.findActiveAccessToken(bearerToken);
     // A client-only token (no user) does not authenticate a user
     return accessToken?.user?.$ ?? null;
+  }
+
+  /**
+   * The active access token row a signed bearer token names, with its user loaded; throws for a
+   * malformed or wrongly signed token
+   */
+  public async findActiveAccessToken(bearerToken: string) {
+    const decodedId: string =
+      await this.jwtService.verifyAsync<never>(bearerToken);
+    return this.accessTokenRepo.findForActiveState(decodedId);
   }
 
   /**
