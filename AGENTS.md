@@ -4,7 +4,7 @@
 
 - Node.js 26 (`.nvmrc`), NestJS 12, native ES modules, strict TypeScript
 - TypeScript 7 (`typescript-native`, the Go compiler) builds and type-checks; TypeScript 6 (`typescript`) stays for the Nest schematics and the IDE
-- Sequelize (`sequelize-typescript`) on PostgreSQL, CLS-bound transactions (`cls-hooked`)
+- MikroORM 7 on PostgreSQL (`@mikro-orm/postgresql`, legacy decorators): Unit of Work, an EntityManager per request or managed transaction (no global context). `sequelize` + `umzug` remain only to run the migrations
 - Twig 3 for server-rendered views and email templates
 - `@nestjs/mail` (Mailables), `@nestjs/storage` (disks), `nest-commander` (CLI), `@nestjs/event-emitter`
 - Vitest (unit + e2e), oxlint (type-aware), Prettier
@@ -38,19 +38,19 @@ The app is native ESM (`"type": "module"`):
 
 `tsconfig.json` is strict across `src` and `test`: `strict` plus `noUncheckedIndexedAccess`, `noImplicitOverride`, `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noPropertyAccessFromIndexSignature`. `npm run typecheck` (TS 7) must report 0 errors.
 
-- **Sequelize models**: columns _and associations_ use `declare` (`@Column declare public email: string;`, `@BelongsTo(() => X) declare public x: X | null;`). A class field would be re-initialised after Sequelize's constructor and wipe values and eager-loaded associations.
+- **Entities**: required properties use `!` (`name!: string;`), nullable ones `T | null` with an initializer (`= null`), values the database or app fills on create `Opt<T>` (`created_at!: Opt<Date>`, `is_revoked: Opt<boolean> = false`). Every `@Property` names its `type` explicitly: the reflect metadata provider cannot see `T | null`, unions or array types. Relations are `Ref<X>` (`@ManyToOne(() => X, { ref: true })`); secrets are `hidden: true`; computed values use `@Formula` (`lazy: true` unless always needed).
 - **DTOs, API resources, Swagger response classes**: definite assignment on required fields (`public email!: string;`); `ValidationPipe` / class-transformer assign them. Optional fields stay `?`.
 - **State set by a lifecycle hook**: `!` plus a comment naming the hook (e.g. `onApplicationBootstrap`). Never use `!` for a value that can really be missing; type it `T | undefined` and handle it.
 - **Indexed access** returns `T | undefined`: handle it (early throw, default, guard) instead of `!`.
 - **`override`** on every member that overrides a base class member.
 - **Config loaders** read `process.env['KEY']` and use `satisfies XConfig` (never `as XConfig`), so a missing or mistyped key fails to compile. Variables the app cannot run without use `requiredEnv('KEY')` (fails at boot).
 - **Session data** is typed by augmenting `express-session`'s `SessionData` in `src/express.d.ts`; add new session keys there instead of casting `req.session`.
-- `exactOptionalPropertyTypes` is **deliberately off**: Sequelize, class-validator, `node:tls` and `@nestjs/storage` option types reject an explicit `undefined` (every optional `{ transaction }`), and the workarounds add noise without safety.
+- `exactOptionalPropertyTypes` is **deliberately off**: MikroORM, class-validator, `node:tls` and `@nestjs/storage` option types reject an explicit `undefined` , and the workarounds add noise without safety.
 - Unused parameters required by a signature are prefixed with `_`.
 
 ## API vs web controllers
 
-- **API (JSON)** — versioned controllers (`version: ['1']`, global prefix `api/v`), `ResourceConversionInterceptor`, `@ResourceMap`, auth via token guards. Return models/repo results; resources shape the response.
+- **API (JSON)** — versioned controllers (`version: ['1']`, global prefix `api/v`), `ResourceConversionInterceptor`, `@ResourceMap`, auth via token guards. Return entities/repository results; resources shape the response.
 - **Web (HTML)** — Twig views under `views/`, session/flash interceptors from `session-manager`, web auth/redirect flow. Do not apply API resource conversion to web pages.
 - **Sessions** — API routes are **stateless**: `SessionManagerModule` mounts the session (and flash) middleware on web routes only and excludes `api/*`, `oauth/token`, `health`, `files/*` and `storage/*` (`STATELESS_ROUTES`). Never call `req.session.destroy()` to "clean up" after an API call. Session-dependent code checks `if (!req.session)` instead of matching URLs.
 - **Cookie authentication on an API route** is the exception: put those endpoints in their own controller marked `@UseSession()`, authenticate with a session guard, and rely on the built-in same-origin check (state-changing requests from another origin get 403) plus the `SameSite=Lax`, `HttpOnly` session cookie.
@@ -69,7 +69,7 @@ Main resource API controllers should be **RESTful**. Prefer these handler names 
 | `DELETE` | `/:entityId`     | `destroy` / `remove` | Delete                                                          |
 
 - Route param names must be **meaningful**, not bare `id` (e.g. `userId`, `clientId`).
-- Resolve route ids with a **map-to-param pipe** (folder-per-class, e.g. `map-user-to-param/map-user-to-param.pipe.ts`). The pipe calls the repository `findOrFail` and injects the loaded model into the handler, so the controller stays on the **positive flow** (load failures surface as exceptions; handle exceptions only where the use case needs special treatment).
+- Resolve route ids with a **map-to-param pipe** (folder-per-class, e.g. `map-user-to-param/map-user-to-param.pipe.ts`). The pipe calls the repository `findOrFail` and injects the loaded entity into the handler, so the controller stays on the **positive flow** (load failures surface as exceptions; handle exceptions only where the use case needs special treatment).
 
 ### API controller responsibilities
 
@@ -85,7 +85,7 @@ Main resource API controllers should be **RESTful**. Prefer these handler names 
 - **Every API input must use a DTO.** Do not accept arbitrary request objects or inline object types for API request bodies/query parameters when a DTO is appropriate.
 - Create DTOs for request inputs such as body, query parameters, and other structured API input.
 - **Each request object should have its own DTO class.** Do not reuse a DTO merely because two objects happen to have similar fields if they represent different API concepts.
-- DTOs describe the **external API contract**, not database models. Do not use Sequelize models as request DTOs.
+- DTOs describe the **external API contract**, not database entities. Do not use entities as request DTOs.
 - DTOs should contain input validation/declaration appropriate for the project's existing validation infrastructure.
 - **Document every DTO property with NestJS Swagger `@ApiProperty` / `@ApiPropertyOptional` as appropriate.** Keep Swagger metadata accurate and synchronized with the actual DTO behavior.
 - Required/optional status in Swagger must accurately reflect the DTO validation and API contract.
@@ -151,8 +151,9 @@ Pick the guard that matches the entry point (see `src/auth/guards/`):
 
 ## Transactions
 
-- Sequelize is bound to **cls-hooked** in `src/main.ts` (`Sequelize.useCLS`), so queries inside an active managed transaction join it automatically — do not thread `transaction` through every repository call by default.
-- For HTTP mutations that need a DB transaction: `@UseInterceptors(TransactionInterceptor)` (`src/transaction-manager/`). That starts a managed transaction for the request.
+- Repositories inject `EntityManager` and MikroORM resolves the **context** one: the request's (`RequestContextMiddleware`) or, inside a managed transaction, the transaction's. Never pass a `transaction` or an EntityManager through calls. With `allowGlobalContext: false`, database access outside any context fails loudly ("global EntityManager"): non-HTTP entry points (CLI, listeners run outside a request, scripts) open one with `createManaged`.
+- **Unit of Work:** change entities, never "save" them. `repository.create(...)` / property changes / `repository.remove(...)` are written when the managed scope flushes, and **everything dirty in the context is written**. Call `flush()` yourself only to get a database-generated value early or to catch a constraint error locally. UUID ids are generated in the app (`randomUUID()`), so they exist before the flush.
+- For HTTP mutations that need a DB transaction: `@UseInterceptors(TransactionInterceptor)` (`src/transaction-manager/`). That starts a managed transaction for the request; without it, a request that changes entities writes nothing (no scope flushes).
 - Outside HTTP (CLI/services), use `TransactionProviderService.createManaged(async (em) => …)` when a transaction is needed. A nested call is a savepoint; the outer scope's pending changes are flushed before it opens, so a failing nested scope never loses them.
 - After-commit work: `EventRegisterCallbackService.registerEventCallBacks(callback)` queues the callback on the innermost managed scope (run when that scope commits, dropped when it rolls back); outside a scope it runs immediately. No transaction is passed around.
 
@@ -188,7 +189,7 @@ When after-commit emission is required, register it with `registerEventCallBacks
 
 ## API resources
 
-API controllers must not return raw unshaped models to clients.
+API controllers must not return raw unshaped entities to clients.
 
 - `@UseInterceptors(ResourceConversionInterceptor)` on API controllers.
 - Resources: `src/resources/api/<version>/<entity>/` (e.g. `v1/user/user.resource.ts`).
@@ -197,7 +198,7 @@ API controllers must not return raw unshaped models to clients.
 - Default `@ResourceMap(EntityResource)` on the **controller**; override on the **method** when needed (e.g. paginated index). Method-level wins.
 - Controllers return domain/repo results; the interceptor converts via the mapped resource class.
 - Do not manually construct API response envelopes when the existing resource/interceptor infrastructure already handles the response shape.
-- Do not expose Sequelize/database internals or sensitive fields unless explicitly represented by the API resource.
+- Do not expose database internals or sensitive fields unless explicitly represented by the API resource.
 
 ## API compatibility
 
@@ -211,7 +212,8 @@ API controllers must not return raw unshaped models to clients.
 
 - All database access must go through repositories.
 - Avoid N+1 queries, unbounded collection queries, and loading large datasets into memory.
-- Collection endpoints should use the existing pagination, filtering, and query patterns.
+- Collection endpoints should use the existing pagination, filtering, and query patterns: `BaseRepository.paginate(where, PageRequest, { orderBy })` (always an `orderBy`) with `PaginationQueryDto` (`page`, `offset`, at most `MAX_PAGE_SIZE`), returned as a `Page` that `PaginationResource` shapes.
+- Load relations with `populate` in the repository query (one query per relation, never per row). Filter on relations with `$some` / `$none`; `whereExists` / `whereNotExists` (`src/databases/query/where-exists.ts`) for correlated conditions a relation filter cannot express. Reusable conditions are named `@Filter`s on the entity (`filters: { active: true }`).
 - Do not invent endpoint-specific query parameter conventions when an established project convention exists.
 - Filtering, sorting, and pagination should be performed at the repository/database layer rather than by loading large datasets into application memory.
 
@@ -238,18 +240,20 @@ API controllers must not return raw unshaped models to clients.
 - Storage errors are mapped to HTTP statuses by the global `StorageErrorFilter`.
 - Tests get `InMemoryDisk`s with the same names (`STORAGE_MODULE_OPTIONS` override in `basicE2eSetup`).
 
-## Models
+## Entities
 
-- Place under `src/databases/models/` (domain subfolders allowed, e.g. `oauth/`).
-- Extend `BaseModel`; register in `src/databases/model-bootstrap/default-connection-models.ts` (or the correct connection list). **Registration is required**: models are not loaded from a folder glob (that loads with `require()`, which cannot load ES modules).
-- Columns and associations use `declare` (see "TypeScript strictness"). Keep association thunks (`@BelongsTo(() => X)`); if two models import each other, type the property with a type-only alias so decorator metadata does not reference a class that is not initialised yet under ESM.
+- Place under `src/databases/entities/` (domain subfolders allowed, e.g. `oauth/`), named `*Entity` in `*.entity.ts`. Extend `BaseEntity` (bigint id as a number, timestamps) or `TimestampedEntity` (own primary key).
+- Register in `src/databases/entities/default-connection-entities.ts`. **Registration is required**: entities are not discovered from a folder glob.
+- Scalar properties keep the column names (snake_case). Foreign keys are relations (`client!: Ref<ClientEntity>`), never `*_id` scalars; name constraints and indexes explicitly (`foreignKeyName`, `index`) so `migration:check` stays clean. Keep relation thunks (`() => X`).
+- An entity change needs a migration: write it with `migration:make`, run it, and `migration:check` must be clean (CI runs it).
 
 ## Repositories
 
 - All repositories live under `src/repositories/` (folder-per-class, e.g. `user/user.repository.ts` → `UserRepository`), are registered in `RepositoriesModule`, and **must be exported** from that module.
-- A repository may own one or more models that belong to the same flow (e.g. `User` and `UserProfile` in `UserRepository`). Closely related data stays together; separate concerns get their own repository (e.g. user addresses → `UserAddressRepository`).
+- Extend `BaseRepository<T>` (`findOrFail` → 404, `find`, `findOneBy`, `findBy`, `exists`, `paginate`, `create`, `assign`, `remove`); they are plain injectables over the context `EntityManager`. Repository methods change entities and return them; they do not flush (see "Transactions").
+- A repository may own one or more entities that belong to the same flow (e.g. `User` and `UserProfile` in `UserRepository`). Closely related data stays together; separate concerns get their own repository (e.g. user addresses → `UserAddressRepository`).
 - A repository may inject another repository to delegate or reuse logic. Prefer **downflow** dependencies (higher-level / aggregating repos depend on more focused ones) so `forwardRef` stays rare.
-- All database calls go through repositories. Controllers, services, grant types, validators, etc. must not call models / Sequelize / query interfaces directly.
+- All database calls go through repositories. Controllers, services, grant types, validators, etc. must not use the `EntityManager`, entities' query APIs or SQL directly. `sequelize` / `umzug` imports outside the migrations and the migrator fail lint.
 
 ## Migrations & CLI
 
@@ -262,7 +266,7 @@ API controllers must not return raw unshaped models to clients.
   - `migration:refresh` — drop schema objects and re-run
   - `migration:status` — list every migration as `up`, `pending` or `missing` (recorded in `SequelizeMeta`, file gone); read-only
   - `migration:check` — exit 1 and print the SQL when the migrated database does not match the entities (a migration is missing); read-only. Tables no entity maps are not reported.
-- Migrations are the only Sequelize code: `MigratorFactoryService` opens its own model-free Sequelize connection (primary only) and closes it when the command ends.
+- Migrations are umzug + Sequelize `QueryInterface` modules (`export default { up, down }`, column types `DataTypes` from `sequelize`), recorded in `SequelizeMeta`. They are the only Sequelize code: `MigratorFactoryService` opens its own model-free Sequelize connection (primary only) and closes it when the command ends.
 - `database:create` / `database:drop` run on the `postgres` maintenance database without booting the app (`DatabaseCommandsModule`, config only); `database:create` is a no-op when the database exists, `database:drop` fails while other sessions are connected.
 
 - `app:generate-secret` — generate `APP_SECRET` into the env file. Works without an existing secret (runs outside the app config). `--show` prints one without writing; replacing an existing secret needs `--force` and logs out all sessions, breaks values encrypted with it and invalidates derived signed links.
@@ -302,8 +306,8 @@ API controllers must not return raw unshaped models to clients.
 
 - Globals (`describe`, `it`, `expect`) are on; import `vi` from `vitest` explicitly. Spies on named ESM imports of Node built-ins do not work: assert real behaviour or inject the dependency.
 - E2E: `const [app] = await basicE2eSetup()` (mirrors `main.ts`); close it in `afterAll`. Pass `rootModule` to add test-only controllers (see `test/*/…-probe.module.ts`) instead of adding endpoints to the app for tests.
-- Wrap DB work in `managedTransaction(app, async (em) => …)`: one transaction per test, always rolled back. Requests made inside it, factories and direct model calls all join it; no `transaction` argument needed. Check what a request wrote through the callback's `em` after `em.clear()` (a fork is outside the transaction).
-- Factories live in `test/factories/` (`userFactory(app, { password })` hashes the password, `clientFactory(app, grantType)`).
+- Wrap DB work in `managedTransaction(app, async (em) => …)`: one transaction per test, always rolled back. Requests made inside it (they share the test transaction's context), factories and direct `em` calls all join it; no `transaction` argument needed. Check what a request wrote through the callback's `em` after `em.clear()` (a fork is outside the transaction).
+- Factories live in `test/factories/`: they create through repositories and flush (`userFactory(app, { password })` hashes the password, `clientFactory(app, grantType)`).
 - `test/e2e-env.ts` forces the in-memory mail transport, a valid sender and the memory session store; `basicE2eSetup` uses in-memory storage disks and a throwaway 4096-bit RS512 key pair (`jwtOptionsForKeys`). Tests never touch real mail, `storage/` or the developer's keys.
 
 ## API Implementation Workflow

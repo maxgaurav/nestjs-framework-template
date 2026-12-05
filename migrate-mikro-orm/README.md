@@ -1,7 +1,8 @@
 # Migration plan: Sequelize → MikroORM 7
 
-Status: **in progress**, continued on branch `feature/oauth-hardening` (branched from
-`feature/migrate-mikro-orm` for the OAuth stage). Phases 01 (spike: **GO**) to 06 done.
+Status: **done** (2026-12-05), on branch `feature/oauth-hardening` (branched from
+`feature/migrate-mikro-orm` for the OAuth stage). Every phase is complete; MikroORM is the only ORM
+at runtime and Sequelize + umzug only run the migrations.
 Plan written 2026-11-24 against `master` @ `3b87f62`.
 
 Docs:
@@ -144,7 +145,7 @@ Sequelize and MikroORM **run side by side** from phase 02 until phase 09 removes
 | 07  | [Entity events](./07-entity-events.md)                                             | 05                             | ✅           |
 | 08  | [Database CLI next to the unchanged migrations](./08-migrations-and-cli.md)        | 03                             | ✅           |
 | 09  | [Remove Sequelize](./09-remove-sequelize.md)                                       | 05–08                          | ✅           |
-| 10  | [AGENTS.md, CI and final verification](./10-docs-ci-verification.md)               | all                            | ⬜           |
+| 10  | [AGENTS.md, CI and final verification](./10-docs-ci-verification.md)               | all                            | ✅           |
 
 Phases 06, 07 and 08 are independent of each other.
 
