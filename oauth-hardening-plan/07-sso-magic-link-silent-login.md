@@ -1,6 +1,6 @@
 # 07 — Google SSO, magic link, silent login
 
-**Status: not started.** Runs **after** the MikroORM migration (README, order).
+**Status: SSO parked (2026-12-05, user decision); magic link and silent login built separately** (see Outcome). Runs **after** the MikroORM migration (README, order).
 
 Goal: "Continue with Google" (and other OpenID Connect providers) and "Email me a sign-in link" on
 the authorization page, plus skipping the login form for clients that allow it when the user is
@@ -73,4 +73,26 @@ tests. Tick the checkboxes, write the Outcome section, and stop without committi
 
 ## Outcome
 
-_Not run yet._
+### Spike: OIDC implementation (2026-12-05)
+
+Both options were run against the same fake provider (discovery, authorize, token, JWKS; RS256
+ID tokens with `nonce`, `email`, `email_verified`).
+
+| | `@nestjs/authentication` `OidcService` | `openid-client` 6.9.1 (panva, OpenID-certified) |
+| --- | --- | --- |
+| Worked against the fake provider | Yes (throwaway test, removed) | Yes (isolated scratch script) |
+| Protocol checks | Discovery, PKCE S256, state bound to a `__Host-oidc_tx` cookie, nonce, ID-token signature with cached JWKS | Discovery, PKCE S256, state, nonce, ID-token signature with JWKS; a wrong state is refused (`OAUTH_INVALID_RESPONSE`) |
+| `email_verified` | Normalised as `profile.emailVerified`, true only when the same document asserts the email and its verification | Raw claims (`tokens.claims()`): we apply the rule ourselves, in one helper |
+| Where the login ends | `finish()` **always** signs the user into the package's own session: the run set `__Host-sid` (7 days, `SameSite=Lax`) next to ours | Returns tokens and claims: our controller continues with `AuthorizationSignInService.signedIn` |
+| What we must add | A real `SessionStore` (ours deliberately refuses), an `OidcStateStore`, an `OidcAccountResolver`, and a bridge route that reads the package session once, deletes it and clears its cookie; enabling `oidc` also adds those contracts to its production check | The transaction (state, nonce, verifier) in our existing web session (`session.authorizationSso`), one dependency (`openid-client`, with `jose` and `oauth4webapi`) |
+| Presets | `google`, `github`, `microsoft` | Discovery by issuer URL (Google: `https://accounts.google.com`) |
+
+**Recommendation: `openid-client`.** It ends where our flow needs it (claims in our handler,
+then the MFA step and `AuthorizationCompletionService`), with no second session system to bridge
+and clean up. The package's presets and claim normalisation are its real advantage; the
+verified-email rule is small enough to own (true only for `email_verified === true` in the
+verified ID token). Magic link: our own, as recommended (a table, a Mailable, a cookie binding).
+
+**Decision (2026-12-05): SSO is parked.** Asked to confirm the OIDC choice and the rule for unknown
+verified emails, the user answered "for now park SSO". Not built: the OIDC sign-in, `user_identities`
+and identity linking. The comparison above stays for when it resumes.

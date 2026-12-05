@@ -1,6 +1,6 @@
 # 08 — Native apps on PKCE (the password grant stays, deprecated)
 
-**Status: not started.** Runs **after** the MikroORM migration (README, order).
+**Status: part A done; part B cancelled** (see Outcome). Runs **after** the MikroORM migration (README, order).
 
 Goal: native and desktop apps sign in through the system browser with code + PKCE, so they get every
 sign-in method (Google blocks its sign-in inside embedded webviews).
@@ -11,16 +11,16 @@ remains for apps migrating from older codebases.
 
 ## Part A — native apps
 
-- [ ] **Docs (README):** how a native app signs in:
+- [x] **Docs (README):** how a native app signs in:
   - iOS `ASWebAuthenticationSession`, Android Custom Tabs, desktop: the system browser with a
     loopback redirect (`http://127.0.0.1:<port>/callback`);
   - public client (`--public`), no secret; redirect URI as a custom scheme
     (`com.example.app:/oauth/callback`) or a claimed HTTPS link;
   - recommended libraries: AppAuth (iOS/Android), expo-auth-session (React Native);
   - tokens in the response body (`token_delivery: body`), stored in the Keychain / Keystore.
-- [ ] **Loopback redirect URIs:** for `http://127.0.0.1` / `http://[::1]` URIs, ignore the port
+- [x] **Loopback redirect URIs:** for `http://127.0.0.1` / `http://[::1]` URIs, ignore the port
       when matching (RFC 8252 §7.3); every other URI stays an exact match.
-- [ ] e2e: a public client with a custom-scheme redirect URI and a loopback URI with a different
+- [x] e2e: a public client with a custom-scheme redirect URI and a loopback URI with a different
       port both complete the flow.
 
 ## Part B — remove the password grant (cancelled: the grant stays, deprecated)
@@ -52,4 +52,25 @@ section, and stop without committing.
 
 ## Outcome
 
-_Not run yet._
+Part A done. Part B stays cancelled: the password grant is kept, deprecated, and its boxes stay
+unticked on purpose. Phase 07 was not a prerequisite in practice, since part A needs only the
+standard flow (phase 04); SSO is parked (phase 07 Outcome).
+
+- **Loopback redirect URIs:** `redirectUriMatches` (`src/auth/helpers/redirect-uri-match/`, unit
+  tested) is used by `RedirectUriRegisteredValidator`.
+  - Matching stays an exact string match, except for `http://127.0.0.1` and `http://[::1]`, where
+    only the port is ignored (RFC 8252 §7.3). The comparison is on the raw strings with the port
+    cut out, not on parsed URLs, so URL normalisation cannot loosen the match: path and query
+    still match exactly.
+  - `localhost` gets no exception (RFC 8252 §8.3 recommends the IP literal).
+  - Registration already accepted custom schemes and loopback hosts (phase 01).
+  - The token request must repeat the exact URI the code was issued for, port included: the code
+    stores the requested URI.
+- **README:** "Native and desktop apps": the system browser (`ASWebAuthenticationSession`, Custom
+  Tabs, loopback for desktop), public `pkce` clients with body delivery, redirect URI kinds with
+  CLI examples, AppAuth and expo-auth-session. AGENTS.md notes the loopback exception.
+- **Tests:** `standard-flow.e2e-spec.ts` now covers a public client with a custom-scheme redirect
+  and one with a loopback URI requested on another port, both through to an API call, and a
+  `localhost` URI on another port refused. There is also a unit spec of the matcher (accepted
+  and refused cases, including a userinfo trick).
+- **Checks:** build, typecheck, lint, unit (411), e2e (172).
