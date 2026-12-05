@@ -28,6 +28,8 @@ export interface ClientRegistration {
   allowedOrigins?: string[];
   /** Users must pass a second factor to sign in to it; default false */
   requireMfa?: boolean;
+  /** A signed-in browser skips the login form; default false */
+  allowSilentLogin?: boolean;
 }
 
 export interface ClientRegistrationChanges {
@@ -47,6 +49,8 @@ export interface ClientRegistrationChanges {
   removeOrigins?: string[];
   /** Unchanged when left out */
   requireMfa?: boolean;
+  /** Unchanged when left out */
+  allowSilentLogin?: boolean;
 }
 
 /** A new client and its plain secret, which is never stored and only shown once */
@@ -157,6 +161,7 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
       cookieSlug = null,
       allowedOrigins = [],
       requireMfa = false,
+      allowSilentLogin = false,
     }: ClientRegistration = {},
   ): CreatedClient {
     const secret = isPublic ? null : this.generateSecret();
@@ -173,6 +178,7 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
       cookie_slug: cookieSlug,
       allowed_origins: applyListChanges([], allowedOrigins),
       require_mfa: requireMfa,
+      allow_silent_login: allowSilentLogin,
     });
     return { client, secret };
   }
@@ -231,6 +237,9 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
     );
     if (changes.requireMfa !== undefined) {
       client.require_mfa = changes.requireMfa;
+    }
+    if (changes.allowSilentLogin !== undefined) {
+      client.allow_silent_login = changes.allowSilentLogin;
     }
     return client;
   }

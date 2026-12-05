@@ -17,6 +17,8 @@
       </div>
       <div class="form-group mt-3">
         <button class="btn btn-primary btn-lg w-100" type="submit">Continue</button>
+        <button class="btn btn-outline-primary btn-lg w-100 mt-2" type="submit"
+                formaction="{{ url('oauth/authorization/magic-link') }}">Email me a sign-in link</button>
       </div>
     </form>
   </div>

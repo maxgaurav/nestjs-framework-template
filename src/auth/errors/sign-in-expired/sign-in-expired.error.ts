@@ -6,10 +6,9 @@ import { HttpException, HttpStatus } from '@nestjs/common';
  * web login redirect would not help, the user starts again from the application.
  */
 export class SignInExpiredError extends HttpException {
-  constructor() {
-    super(
-      'The sign-in expired: start again from the application',
-      HttpStatus.UNAUTHORIZED,
-    );
+  constructor(
+    message = 'The sign-in expired: start again from the application',
+  ) {
+    super(message, HttpStatus.UNAUTHORIZED);
   }
 }

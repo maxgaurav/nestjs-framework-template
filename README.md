@@ -111,6 +111,20 @@ Both live on the authorization page, so every client gets them.
   our database as their storage. Its guard and sessions are not used, so its boot warning "no
   credential provider is registered" is expected and harmless.
 
+### Sign-in links and silent login
+
+- **"Email me a sign-in link"** on the login page mails a link (`MagicLinkMail`,
+  `views/emails/magic-link.twig`) that works once, for 15 minutes, and only in the browser that
+  asked for it: the link's id is kept in that browser's session, so a link opened elsewhere (a
+  phone, a mail scanner) is refused and stays usable. An email without an account gets the same
+  page and no mail. It is rate limited like the password step and ends like it: the MFA step for
+  users with an authenticator, then the code.
+- **Silent login:** a client registered with `--allow-silent-login` skips the login form when the
+  browser is already signed in to the authorization server; the code comes back at once. A
+  sign-in without a second factor still gets the MFA step when the user or the client needs it.
+  `prompt=login` on the authorization request shows the form anyway. Leave it off for admin
+  clients.
+
 ### SPAs: tokens in cookies
 
 An SPA on a subdomain of the API (`app.example.com` with the API on `api.example.com`) can keep
@@ -223,8 +237,8 @@ Run with `npm run app:command -- <command>`; `--help` lists them all.
 | `app:generate-secret [--show] [--force] [--mfa]`                        | Generate `APP_SECRET` (or `MFA_ENCRYPTION_KEY` with `--mfa`) into the env file. Replacing `APP_SECRET` logs out every session and invalidates values encrypted with it; replacing the MFA key keeps the old one for reading |
 | `oauth:generate-keys [--rotate \| --force]`                             | Generate the RS512 key pair (4096-bit) in `storage/`. `--rotate` keeps issued tokens valid; `--force` invalidates them |
 | `oauth:keys:drop-previous`                                              | Delete the public key kept by `--rotate`; tokens it signed stop working after a restart                                |
-| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public`, `--access-ttl` / `--refresh-ttl <seconds\|none>`, `--token-delivery body\|cookie`, `--cookie-slug`, `--origin` (repeatable), `--require-mfa` |
-| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--access-ttl` / `--refresh-ttl`; `--token-delivery`, `--cookie-slug`, `--add-origin` / `--remove-origin`; `--require-mfa on\|off`; `--rotate-secret` |
+| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public`, `--access-ttl` / `--refresh-ttl <seconds\|none>`, `--token-delivery body\|cookie`, `--cookie-slug`, `--origin` (repeatable), `--require-mfa`, `--allow-silent-login` |
+| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--access-ttl` / `--refresh-ttl`; `--token-delivery`, `--cookie-slug`, `--add-origin` / `--remove-origin`; `--require-mfa on\|off`, `--allow-silent-login on\|off`; `--rotate-secret` |
 | `database:create` / `database:drop`                                     | Create or drop the configured database                                                                                 |
 | `migration:make <name>`                                                 | Create an empty migration in `src/databases/migrations/` to write by hand                                              |
 | `migration:run` / `migration:rollback [--till N]` / `migration:refresh` | Apply, roll back or re-run migrations                                                                                  |

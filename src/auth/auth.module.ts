@@ -50,6 +50,10 @@ import { AuthorizationPasskeyService } from './services/authorization-passkey/au
 import { MfaCodeService } from './services/mfa-code/mfa-code.service.js';
 import { AuthorizationMfaController } from './controllers/authorization-mfa/authorization-mfa.controller.js';
 import { AuthorizationPasskeyController } from './controllers/authorization-passkey/authorization-passkey.controller.js';
+import { AuthorizationMagicLinkController } from './controllers/authorization-magic-link/authorization-magic-link.controller.js';
+import { AuthorizationMagicLinkService } from './services/authorization-magic-link/authorization-magic-link.service.js';
+import { MagicLinkSentRedirector } from './redirections/magic-link-sent/magic-link-sent.redirector.js';
+import { MagicLinkRequestedListener } from './listeners/magic-link-requested.listener.js';
 
 @Global()
 @Module({
@@ -95,6 +99,9 @@ import { AuthorizationPasskeyController } from './controllers/authorization-pass
     AuthorizationCodeGrantType,
     RefreshTokenGrantType,
     PasswordRedirector,
+    MagicLinkSentRedirector,
+    AuthorizationMagicLinkService,
+    MagicLinkRequestedListener,
     RestartLoginRedirector,
     DatabaseMfaStore,
     DatabasePasskeyStore,
@@ -109,6 +116,7 @@ import { AuthorizationPasskeyController } from './controllers/authorization-pass
     AuthorizationController,
     AuthorizationMfaController,
     AuthorizationPasskeyController,
+    AuthorizationMagicLinkController,
   ],
   exports: [
     AuthService,

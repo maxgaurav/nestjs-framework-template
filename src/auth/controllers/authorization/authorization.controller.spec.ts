@@ -13,6 +13,7 @@ import { plainToInstance } from 'class-transformer';
 import { AuthorizationDto } from '../../dtos/authorization.dto.js';
 import { AuthorizationRequestService } from '../../services/authorization-request/authorization-request.service.js';
 import { AuthService } from '../../services/auth/auth.service.js';
+import { AuthorizationRedirector } from '../../redirections/authorization/authorization.redirector.js';
 
 describe('AuthorizationController', () => {
   let controller: AuthorizationController;
@@ -36,7 +37,12 @@ describe('AuthorizationController', () => {
           useValue: {},
         },
         {
+          // No signed-in browser: the form is shown (silent login is covered end to end)
           provide: AuthorizationSignInService,
+          useValue: { silentSignIn: () => Promise.resolve(null) },
+        },
+        {
+          provide: AuthorizationRedirector,
           useValue: {},
         },
         {

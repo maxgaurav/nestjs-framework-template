@@ -16,6 +16,8 @@ interface UpdateClientOptions {
   removeOrigin?: string[];
   /** Validated `on|off` */
   requireMfa?: string;
+  /** Validated `on|off` */
+  allowSilentLogin?: string;
   /** Validated `seconds|none`: nest-commander turns a parser's null into "" */
   accessTtl?: string;
   refreshTtl?: string;
@@ -72,6 +74,9 @@ export class UpdateClientCommand extends CommandRunner {
         ...(options.requireMfa === undefined
           ? {}
           : { requireMfa: options.requireMfa === 'on' }),
+        ...(options.allowSilentLogin === undefined
+          ? {}
+          : { allowSilentLogin: options.allowSilentLogin === 'on' }),
       },
       { rotateSecret: options.rotateSecret ?? false },
     );
@@ -133,6 +138,20 @@ export class UpdateClientCommand extends CommandRunner {
   parseRequireMfa(value: string): string {
     if (value !== 'on' && value !== 'off') {
       throw new Error(`Invalid --require-mfa "${value}". Allowed: on, off`);
+    }
+    return value;
+  }
+
+  @Option({
+    flags: '--allow-silent-login <on|off>',
+    description:
+      'Whether a browser already signed in to the authorization server skips the login form',
+  })
+  parseAllowSilentLogin(value: string): string {
+    if (value !== 'on' && value !== 'off') {
+      throw new Error(
+        `Invalid --allow-silent-login "${value}". Allowed: on, off`,
+      );
     }
     return value;
   }

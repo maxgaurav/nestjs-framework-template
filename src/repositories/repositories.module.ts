@@ -6,6 +6,7 @@ import { AccessTokenRepository } from './access-token/access-token.repository.js
 import { RefreshTokenRepository } from './refresh-token/refresh-token.repository.js';
 import { MfaRepository } from './mfa/mfa.repository.js';
 import { PasskeyRepository } from './passkey/passkey.repository.js';
+import { MagicLinkRepository } from './magic-link/magic-link.repository.js';
 
 const repositories = [
   UserRepository,
@@ -15,6 +16,7 @@ const repositories = [
   RefreshTokenRepository,
   MfaRepository,
   PasskeyRepository,
+  MagicLinkRepository,
 ];
 
 @Global()

@@ -4,6 +4,7 @@ import { MailConfigService } from './services/mail-config/mail-config.service.js
 import { MailService } from './services/mail/mail.service.js';
 import { TwigTemplateEngine } from './template-engines/twig-template-engine/twig-template-engine.js';
 import { WelcomeMail } from './mailables/welcome/welcome.mail.js';
+import { MagicLinkMail } from './mailables/magic-link/magic-link.mail.js';
 
 @Global()
 @Module({
@@ -13,7 +14,7 @@ import { WelcomeMail } from './mailables/welcome/welcome.mail.js';
       templates: TwigTemplateEngine,
     }),
   ],
-  providers: [MailService, WelcomeMail],
+  providers: [MailService, WelcomeMail, MagicLinkMail],
   exports: [MailService],
 })
 export class MailModule {}

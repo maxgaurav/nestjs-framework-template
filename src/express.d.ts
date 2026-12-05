@@ -52,5 +52,21 @@ declare module 'express-session' {
       /** Set up and confirmed on the page; the recovery codes were shown */
       verified?: boolean;
     };
+    /**
+     * A sign-in link this browser asked for (`AuthorizationMagicLinkService`). The link works only
+     * with this id; for an email without an account it names no row, and the page looks the same.
+     */
+    authorizationMagicLink?: {
+      linkId: string;
+      email: string;
+      createdAt: number;
+    };
+    /** Signed in to the authorization server (`AuthService.mapSessionWithUser`) */
+    auth?: {
+      isAuth: boolean;
+      userId: number | null;
+      /** The sign-in passed a second factor (MFA or a user-verified passkey) */
+      secondFactor?: boolean;
+    };
   }
 }

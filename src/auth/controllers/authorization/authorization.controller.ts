@@ -40,6 +40,8 @@ import { CheckShowPasswordGuard } from '../../guards/check-show-password/check-s
 import { CanRestartLoginGuard } from '../../guards/can-restart-login/can-restart-login.guard.js';
 import { RestartLoginRedirector } from '../../redirectors/restart-login/restart-login.redirector.js';
 import { AppendFormActionHeaderInterceptor } from '../../interceptors/append-form-action-header/append-form-action-header.interceptor.js';
+import { SilentSignInError } from '../../errors/silent-sign-in/silent-sign-in.error.js';
+import { SilentSignInFilter } from '../../filters/silent-sign-in/silent-sign-in.filter.js';
 import { MapUserToSessionInterceptor } from '../../interceptors/map-user-to-session/map-user-to-session.interceptor.js';
 
 /** The sign-in form must be completed within this time (the form token expires) */
@@ -54,7 +56,11 @@ export class AuthorizationController {
     protected readonly authorizationRequests: AuthorizationRequestService,
   ) {}
 
-  @UseFilters(AuthorizationRequestErrorFilter, AuthorizationRedirectErrorFilter)
+  @UseFilters(
+    AuthorizationRequestErrorFilter,
+    AuthorizationRedirectErrorFilter,
+    SilentSignInFilter,
+  )
   @UseInterceptors(SessionErrorValidationInterceptor, OldInputsInterceptor)
   @Render('authorization/login')
   @Get()
@@ -72,6 +78,13 @@ export class AuthorizationController {
       request: grantContent,
       createdAt: Date.now(),
     };
+    const silent = await this.authorizationSignIn.silentSignIn(
+      grantContent,
+      session,
+    );
+    if (silent) {
+      throw new SilentSignInError(silent);
+    }
     return {
       token: await this.hashEncrypt.encrypt(JSON.stringify(grantContent), {
         ttlMs: AUTHORIZATION_FORM_TOKEN_TTL_MS,

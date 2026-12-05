@@ -9,6 +9,7 @@ import { UserRecoveryCodeEntity } from './account/user-recovery-code.entity.js';
 import { UserMfaFailureEntity } from './account/user-mfa-failure.entity.js';
 import { UserPasskeyEntity } from './account/user-passkey.entity.js';
 import { PasskeyChallengeEntity } from './account/passkey-challenge.entity.js';
+import { MagicLinkEntity } from './account/magic-link.entity.js';
 
 /**
  * Every entity of the default connection. Registration is explicit: discovery by folder glob
@@ -25,4 +26,5 @@ export const DefaultConnectionEntities: EntityClass<object>[] = [
   UserMfaFailureEntity,
   UserPasskeyEntity,
   PasskeyChallengeEntity,
+  MagicLinkEntity,
 ];
