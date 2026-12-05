@@ -10,7 +10,6 @@ import {
   hashClientSecret,
 } from '../../src/repositories/client/client.repository.js';
 import { ClientEntity } from '../../src/databases/entities/oauth/client.entity.js';
-import { HASH_SECRETS_SQL } from '../../src/databases/migrations/20261204011503-HashOauthClientSecrets.js';
 import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
 import { hash as hashBcrypt } from 'bcrypt';
 import { createHmac } from 'node:crypto';
@@ -123,27 +122,6 @@ describe('OAuth token endpoints (e2e)', () => {
 
         expect(stored.secret).not.toEqual(client.plainSecret);
         expect(stored.secret).toEqual(hashClientSecret(client.plainSecret!));
-      }));
-
-    // A client from before the HashOauthClientSecrets migration had its plain secret stored;
-    // the migration hashes it in place and the client keeps its secret
-    it('authenticates a client whose plain secret was hashed by the migration', () =>
-      managedTransaction(app, async (em) => {
-        const client = await clientFactory(app, GrantTypes.ImplicitPassword);
-        const user = await userFactory(app, { password });
-        client.secret = client.plainSecret;
-        await em.flush();
-        await passwordGrant(client, user).expect(
-          HttpStatus.UNPROCESSABLE_ENTITY,
-        );
-
-        // Twice: running the migration again (after a rollback) must not hash the hash
-        await em.execute(HASH_SECRETS_SQL);
-        await em.execute(HASH_SECRETS_SQL);
-        // The managed client still holds the plain secret
-        em.clear();
-
-        await passwordGrant(client, user).expect(HttpStatus.CREATED);
       }));
 
     it('rejects a revoked client', () =>

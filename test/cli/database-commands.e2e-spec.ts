@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { listMigrationFiles } from '../../src/cli-commands/services/migrator-factory/migrator-factory.service.js';
+import { listMigrationFiles } from '../../src/cli-commands/services/migrator/migrator.service.js';
 
 const run = promisify(execFile);
 const root = join(import.meta.dirname, '../..');
@@ -70,10 +70,10 @@ describe('Database commands (e2e)', () => {
     expect(await status()).toEqual(`${total} up, 0 pending`);
     expect((await command('migration:check')).code).toEqual(0);
 
-    expect((await command('migration:rollback', '--till', '2')).code).toEqual(
+    expect((await command('migration:rollback', '--till', '1')).code).toEqual(
       0,
     );
-    expect(await status()).toEqual(`${total - 2} up, 2 pending`);
+    expect(await status()).toEqual(`${total - 1} up, 1 pending`);
     expect((await command('migration:check')).code).toEqual(1);
 
     expect((await command('migration:refresh')).code).toEqual(0);

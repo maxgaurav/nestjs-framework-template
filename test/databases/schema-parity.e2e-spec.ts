@@ -1,19 +1,14 @@
 import { existsSync } from 'node:fs';
 import { MikroORM } from '@mikro-orm/postgresql';
-import { Sequelize } from 'sequelize';
 import { resolveEnvFilePath } from '../../src/helpers/utils/check-env-file.js';
 import { databaseConfig } from '../../src/environment/configs/databases.js';
 import { ConnectionNames } from '../../src/databases/connection-names.js';
 import { DatabaseConfigService } from '../../src/databases/services/database-config/database-config.service.js';
-import {
-  buildMigrator,
-  migrationConnectionOptions,
-} from '../../src/cli-commands/services/migrator-factory/migrator-factory.service.js';
 import type { ConfigService } from '@nestjs/config';
 
 /**
  * The entities map exactly the schema the migrations create: a fresh database migrated with the
- * existing migrations needs no schema change to match them (MikroORM's update diff is empty).
+ * migrations needs no schema change to match them (MikroORM's update diff is empty).
  */
 describe('Entity and migration schema parity (e2e)', () => {
   // The app loads its env file through ConfigModule; this spec builds its connections itself
@@ -38,12 +33,7 @@ describe('Entity and migration schema parity (e2e)', () => {
     // Created through the maintenance database
     await orm.schema.ensureDatabase();
 
-    const sequelize = new Sequelize(migrationConnectionOptions(config));
-    try {
-      await buildMigrator(sequelize, config.migrationDirectory).up();
-    } finally {
-      await sequelize.close();
-    }
+    await orm.migrator.up();
   });
 
   afterAll(async () => {

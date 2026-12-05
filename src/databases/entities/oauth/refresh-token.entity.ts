@@ -16,8 +16,6 @@ export class RefreshTokenEntity extends TimestampedEntity {
   @ManyToOne(() => AccessTokenEntity, {
     ref: true,
     deleteRule: 'cascade',
-    // The migration made this column wider than the access token id it references
-    columnType: 'varchar(255)',
     foreignKeyName:
       'oauth_refresh_tokens_access_token_id_oauth_access_tokens_fk',
     index: 'oauth_refresh_tokens_access_token_id',

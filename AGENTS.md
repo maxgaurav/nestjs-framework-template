@@ -4,7 +4,7 @@
 
 - Node.js 26 (`.nvmrc`), NestJS 12, native ES modules, strict TypeScript
 - TypeScript 7 (`typescript-native`, the Go compiler) builds and type-checks; TypeScript 6 (`typescript`) stays for the Nest schematics and the IDE
-- MikroORM 7 on PostgreSQL (`@mikro-orm/postgresql`, legacy decorators): Unit of Work, an EntityManager per request or managed transaction (no global context). `sequelize` + `umzug` remain only to run the migrations
+- MikroORM 7 on PostgreSQL (`@mikro-orm/postgresql`, legacy decorators): Unit of Work, an EntityManager per request or managed transaction (no global context). Migrations run on MikroORM's migrator, written with Kysely's schema builder
 - Twig 3 for server-rendered views and email templates
 - `@nestjs/mail` (Mailables), `@nestjs/storage` (disks), `nest-commander` (CLI), `@nestjs/event-emitter`
 - Vitest (unit + e2e), oxlint (type-aware), Prettier
@@ -32,7 +32,7 @@ The app is native ESM (`"type": "module"`):
 - Relative imports use the **`.js` extension** of the compiled file (`import { X } from './x.service.js'`); directory imports use `./dir/index.js`. Subpath imports into packages without an `exports` map need it too.
 - Use `import.meta.dirname` / `import.meta.filename`, never `__dirname` / `require()` (use `createRequire(import.meta.url)` only if unavoidable).
 - CommonJS packages that build their exports dynamically (e.g. `twig`, `jsonwebtoken`) must use a **default import** (`import Twig from 'twig'`); `import * as` only exposes `default` under native ESM.
-- Migrations are ES modules exporting `export default { up, down }`.
+- Migrations are ES modules exporting one class that extends `BaseMigration` (see "Migrations & CLI").
 
 ## TypeScript strictness
 
@@ -253,20 +253,26 @@ API controllers must not return raw unshaped entities to clients.
 - Extend `BaseRepository<T>` (`findOrFail` → 404, `find`, `findOneBy`, `findBy`, `exists`, `paginate`, `create`, `assign`, `remove`); they are plain injectables over the context `EntityManager`. Repository methods change entities and return them; they do not flush (see "Transactions").
 - A repository may own one or more entities that belong to the same flow (e.g. `User` and `UserProfile` in `UserRepository`). Closely related data stays together; separate concerns get their own repository (e.g. user addresses → `UserAddressRepository`).
 - A repository may inject another repository to delegate or reuse logic. Prefer **downflow** dependencies (higher-level / aggregating repos depend on more focused ones) so `forwardRef` stays rare.
-- All database calls go through repositories. Controllers, services, grant types, validators, etc. must not use the `EntityManager`, entities' query APIs or SQL directly. `sequelize` / `umzug` imports outside the migrations and the migrator fail lint.
+- All database calls go through repositories. Controllers, services, grant types, validators, etc. must not use the `EntityManager`, entities' query APIs or SQL directly. `sequelize` / `umzug` imports fail lint (neither is a dependency).
 
 ## Migrations & CLI
 
 - Migration files: `src/databases/migrations/`
 - Run all app commands through: `npm run app:command -- <command> [options]`
 - Migration-related commands (implementations under `src/cli-commands/commands/`):
-  - `migration:make` — stub
-  - `migration:run` — pending
-  - `migration:rollback` — roll back
-  - `migration:refresh` — drop schema objects and re-run
-  - `migration:status` — list every migration as `up`, `pending` or `missing` (recorded in `SequelizeMeta`, file gone); read-only
+  - `migration:make <name>` — an empty migration `src/databases/migrations/<timestamp>-<name>.ts` to fill in by hand
+  - `migration:run` — every pending migration, in one transaction (all or nothing)
+  - `migration:rollback [--till N]` — roll back the last migration, or the last N
+  - `migration:refresh` — drop every table and re-run every migration (development only)
+  - `migration:status` — list every migration as `up`, `pending` or `missing` (recorded in `mikro_orm_migrations`, file gone); read-only
   - `migration:check` — exit 1 and print the SQL when the migrated database does not match the entities (a migration is missing); read-only. Tables no entity maps are not reported.
-- Migrations are umzug + Sequelize `QueryInterface` modules (`export default { up, down }`, column types `DataTypes` from `sequelize`), recorded in `SequelizeMeta`. They are the only Sequelize code: `MigratorFactoryService` opens its own model-free Sequelize connection (primary only) and closes it when the command ends.
+- **Migrations are written by hand; entities never generate them** and never decide what a table looks like. Flow: `migration:make <name>` → write `up()` and an exact `down()` → `migration:run` → `migration:check` must be clean (CI runs it). Change the entity in the same commit.
+- A migration is a class extending `BaseMigration` (`src/databases/base-migration/`), run by MikroORM's migrator (`@mikro-orm/migrations`, `MigratorService`):
+  - `this.schema` is Kysely's schema builder (`createTable`, `alterTable`, `createIndex`, `addForeignKeyConstraint`, …), portable across the SQL databases MikroORM supports; give column types explicitly (`'varchar(255)'`, `'timestamptz'`);
+  - `this.db` runs queries; ``sql`...`.execute(this.db)`` (`sql` from `kysely`) runs what the builder cannot express, with interpolated values bound as parameters;
+  - every step runs in the migration's transaction, in the order written. Never use `addSql()`: its queries run after `up()` returns, out of order with the builder;
+  - name constraints and indexes explicitly (`<table>_<column>` for indexes, `<table>_<column>_<referenced table>_fk` for foreign keys), matching the entity's `foreignKeyName` / `index`.
+- Migration commands fail on a database that does not exist (MikroORM's migrator would otherwise create it): create it with `database:create`.
 - `database:create` / `database:drop` run on the `postgres` maintenance database without booting the app (`DatabaseCommandsModule`, config only); `database:create` is a no-op when the database exists, `database:drop` fails while other sessions are connected.
 
 - `app:generate-secret` — generate `APP_SECRET` into the env file. Works without an existing secret (runs outside the app config). `--show` prints one without writing; replacing an existing secret needs `--force` and logs out all sessions, breaks values encrypted with it and invalidates derived signed links.

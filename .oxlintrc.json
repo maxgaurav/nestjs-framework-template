@@ -119,11 +119,15 @@
         "paths": [
           {
             "name": "sequelize",
-            "message": "Sequelize and umzug run the migrations only; app code uses MikroORM (repositories, EntityManager)."
+            "message": "Sequelize and umzug are not used: migrations run on MikroORM's migrator with Kysely's schema builder."
           },
           {
             "name": "umzug",
-            "message": "Sequelize and umzug run the migrations only; app code uses MikroORM (repositories, EntityManager)."
+            "message": "Sequelize and umzug are not used: migrations run on MikroORM's migrator with Kysely's schema builder."
+          },
+          {
+            "name": "sequelize-typescript",
+            "message": "Sequelize and umzug are not used: migrations run on MikroORM's migrator with Kysely's schema builder."
           }
         ]
       }
@@ -178,17 +182,6 @@
       "files": ["src/databases/migrations/**/*.ts"],
       "rules": {
         "typescript/require-await": "off"
-      }
-    },
-    {
-      "files": [
-        "src/databases/migrations/**/*.ts",
-        "src/cli-commands/services/migrator-factory/**/*.ts",
-        "src/cli-commands/commands/make-migration/**/*.ts",
-        "test/databases/schema-parity.e2e-spec.ts"
-      ],
-      "rules": {
-        "no-restricted-imports": "off"
       }
     }
   ]

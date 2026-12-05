@@ -1,6 +1,5 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
 import { RollbackMigrationService } from './rollback-migration.service.js';
-import { ConnectionNames } from '../../../databases/connection-names.js';
 
 interface RollbackMigrationOptions {
   till?: number;
@@ -20,10 +19,7 @@ export class RollbackMigrationCommand extends CommandRunner {
     _params: string[],
     options: RollbackMigrationOptions,
   ): Promise<void> {
-    await this.service.rollbackMigration(
-      ConnectionNames.DefaultConnection,
-      options.till,
-    );
+    await this.service.rollbackMigration(options.till);
   }
 
   @Option({

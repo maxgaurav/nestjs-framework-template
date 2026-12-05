@@ -1,16 +1,36 @@
-import type { QueryInterface } from 'sequelize';
+import { BaseMigration } from '../base-migration/base-migration.js';
 
-// Rename `_queryInterface` to `queryInterface` once a step uses it: the underscore keeps the
-// empty stub compiling under noUnusedParameters. The runner also passes the Sequelize class
-// as a second argument; column types are `DataTypes` from 'sequelize'.
-export default {
-  up: async (_queryInterface: QueryInterface) => {
-    // await queryInterface.createTable('users', {
-    //   id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
-    // });
-  },
+/**
+ * Write the change by hand: `this.schema` is Kysely's schema builder, `this.db` runs queries, and
+ * sql`...`.execute(this.db) covers anything the builder cannot express (add
+ * `import { sql } from 'kysely';`). Everything runs in this migration's transaction, in order.
+ * `down()` undoes `up()` exactly.
+ */
+export class __CLASS_NAME__ extends BaseMigration {
+  override async up(): Promise<void> {
+    // await this.schema
+    //   .createTable('widgets')
+    //   .addColumn('id', 'bigserial', (col) => col.primaryKey())
+    //   .addColumn('user_id', 'bigint', (col) =>
+    //     col.notNull().references('users.id').onDelete('cascade'),
+    //   )
+    //   .addColumn('name', 'varchar(255)', (col) => col.notNull())
+    //   .addColumn('created_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
+    //   .addColumn('updated_at', 'timestamptz', (col) => col.notNull().defaultTo(sql`now()`))
+    //   .execute();
+    // await this.schema.createIndex('widgets_user_id').on('widgets').column('user_id').execute();
+    //
+    // await this.schema
+    //   .alterTable('users')
+    //   .addColumn('nickname', 'varchar(100)')
+    //   .execute();
+    //
+    // Data change, values bound as parameters:
+    // await sql`update users set nickname = ${'n/a'} where nickname is null`.execute(this.db);
+  }
 
-  down: async (_queryInterface: QueryInterface) => {
-    // await queryInterface.dropTable('users');
-  },
-};
+  override async down(): Promise<void> {
+    // await this.schema.alterTable('users').dropColumn('nickname').execute();
+    // await this.schema.dropTable('widgets').execute();
+  }
+}

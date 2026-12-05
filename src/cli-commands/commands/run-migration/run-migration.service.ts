@@ -1,14 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { ConnectionNames } from '../../../databases/connection-names.js';
-import { MigratorFactoryService } from '../../services/migrator-factory/migrator-factory.service.js';
+import { MigratorService } from '../../services/migrator/migrator.service.js';
 
 @Injectable()
 export class RunMigrationService {
-  constructor(private readonly migratorFactory: MigratorFactoryService) {}
+  constructor(private readonly migrator: MigratorService) {}
 
-  public async runMigration(
-    connectionName: ConnectionNames = ConnectionNames.DefaultConnection,
-  ) {
-    return this.migratorFactory.create(connectionName).up();
+  /** Runs every pending migration; returns their names */
+  public runMigration(): Promise<string[]> {
+    return this.migrator.up();
   }
 }

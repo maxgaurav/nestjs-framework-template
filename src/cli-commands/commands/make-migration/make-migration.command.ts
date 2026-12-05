@@ -12,11 +12,12 @@ export class MakeMigrationCommand extends CommandRunner {
     super();
   }
 
-  async run([name]: string[]): Promise<void> {
+  run([name]: string[]): Promise<void> {
     // commander enforces the required <name>; the guard keeps the type honest
     if (!name) {
       throw new Error('A migration name is required');
     }
-    await this.service.generateStub(name);
+    this.service.generateStub(name);
+    return Promise.resolve();
   }
 }
