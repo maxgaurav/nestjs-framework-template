@@ -1,5 +1,6 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
 import { UpdateClientService } from './update-client.service.js';
+import { parseTokenTtl } from '../../../../auth/helpers/token-lifetime/token-lifetime.js';
 
 interface UpdateClientOptions {
   addRedirectUri?: string[];
@@ -7,6 +8,9 @@ interface UpdateClientOptions {
   addScope?: string[];
   removeScope?: string[];
   rotateSecret?: boolean;
+  /** Validated `seconds|none`: nest-commander turns a parser's null into "" */
+  accessTtl?: string;
+  refreshTtl?: string;
 }
 
 const collect = (value: string, previous: string[] = []): string[] => [
@@ -18,7 +22,7 @@ const collect = (value: string, previous: string[] = []): string[] => [
   name: 'oauth:client:update',
   arguments: '<clientId>',
   description:
-    "Add or remove a client's redirect URIs and scopes, or rotate its secret",
+    "Add or remove a client's redirect URIs and scopes, set its token lifetimes, or rotate its secret",
   argsDescription: { clientId: 'Id of the client' },
 })
 export class UpdateClientCommand extends CommandRunner {
@@ -40,6 +44,12 @@ export class UpdateClientCommand extends CommandRunner {
         removeRedirectUris: options.removeRedirectUri ?? [],
         addScopes: options.addScope ?? [],
         removeScopes: options.removeScope ?? [],
+        ...(options.accessTtl === undefined
+          ? {}
+          : { accessTtl: parseTokenTtl(options.accessTtl) }),
+        ...(options.refreshTtl === undefined
+          ? {}
+          : { refreshTtl: parseTokenTtl(options.refreshTtl) }),
       },
       { rotateSecret: options.rotateSecret ?? false },
     );
@@ -84,5 +94,23 @@ export class UpdateClientCommand extends CommandRunner {
   })
   parseRotateSecret(): boolean {
     return true;
+  }
+
+  @Option({
+    flags: '--access-ttl <seconds|none>',
+    description: 'Access token lifetime in seconds, or "none" to never expire',
+  })
+  parseAccessTtl(value: string): string {
+    parseTokenTtl(value);
+    return value;
+  }
+
+  @Option({
+    flags: '--refresh-ttl <seconds|none>',
+    description: 'Refresh token lifetime in seconds, or "none" to never expire',
+  })
+  parseRefreshTtl(value: string): string {
+    parseTokenTtl(value);
+    return value;
   }
 }

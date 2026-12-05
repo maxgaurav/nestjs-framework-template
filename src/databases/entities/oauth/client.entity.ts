@@ -8,6 +8,7 @@ import {
 } from '@mikro-orm/decorators/legacy';
 import { TimestampedEntity } from '../timestamped.entity.js';
 import { GrantTypes } from '../../../auth/grant-types/grant-type-implementation.js';
+import { DEFAULT_TOKEN_TTL_SECONDS } from '../../../auth/helpers/token-lifetime/token-lifetime.js';
 
 /**
  * `filters: { active: true }` limits a query to clients that are not revoked. With
@@ -33,6 +34,22 @@ export class ClientEntity extends TimestampedEntity {
 
   @Property({ type: 'string' })
   grant_type!: GrantTypes;
+
+  /** Access token lifetime in seconds; null = never expires */
+  @Property({
+    type: 'integer',
+    nullable: true,
+    default: DEFAULT_TOKEN_TTL_SECONDS,
+  })
+  access_ttl: number | null = DEFAULT_TOKEN_TTL_SECONDS;
+
+  /** Refresh token lifetime in seconds; null = never expires */
+  @Property({
+    type: 'integer',
+    nullable: true,
+    default: DEFAULT_TOKEN_TTL_SECONDS,
+  })
+  refresh_ttl: number | null = DEFAULT_TOKEN_TTL_SECONDS;
 
   /** Codes are only ever sent to one of these, compared as exact strings */
   @Property({ type: 'text[]', defaultRaw: `'{}'` })

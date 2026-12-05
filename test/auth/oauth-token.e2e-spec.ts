@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { HttpStatus } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
@@ -17,6 +18,8 @@ import { AuthService } from '../../src/auth/services/auth/auth.service.js';
 import { RefreshTokenEntity } from '../../src/databases/entities/oauth/refresh-token.entity.js';
 import { AccessTokenEntity } from '../../src/databases/entities/oauth/access-token.entity.js';
 import { AccessTokenRepository } from '../../src/repositories/access-token/access-token.repository.js';
+import { MikroORM, RequestContext } from '@mikro-orm/core';
+import type { ClientRegistration } from '../../src/repositories/client/client.repository.js';
 
 describe('OAuth token endpoints (e2e)', () => {
   let app: NestExpressApplication;
@@ -41,6 +44,82 @@ describe('OAuth token endpoints (e2e)', () => {
         email: user.email,
         password,
       });
+
+  /** The token row id a bearer token was signed for */
+  const tokenId = (token: string) =>
+    Buffer.from(token.split('.')[1] ?? '', 'base64url').toString();
+  const authenticates = async (accessToken: string) =>
+    (await app.get(AuthService).findUserByToken(accessToken)) !== null;
+  const DAY = 24 * 60 * 60 * 1000;
+
+  describe('per-client token lifetimes', () => {
+    /** Signs in with a password client registered with these lifetimes */
+    const signIn = async (registration: ClientRegistration = {}) => {
+      const client = await clientFactory(
+        app,
+        GrantTypes.ImplicitPassword,
+        registration,
+      );
+      const user = await userFactory(app, { password });
+      const response = await passwordGrant(client, user).expect(
+        HttpStatus.CREATED,
+      );
+      return response.body as {
+        access_token: string;
+        refresh_token: string;
+        expires_at: string | null;
+      };
+    };
+    const daysFromNow = (date: Date | string | null) =>
+      date === null
+        ? null
+        : Math.round((new Date(date).getTime() - Date.now()) / DAY);
+
+    it('expires both tokens in 30 days by default', () =>
+      managedTransaction(app, async (em) => {
+        const tokens = await signIn();
+
+        const accessToken = await em.findOneOrFail(
+          AccessTokenEntity,
+          tokenId(tokens.access_token),
+        );
+        const refreshToken = await em.findOneOrFail(
+          RefreshTokenEntity,
+          tokenId(tokens.refresh_token),
+        );
+        expect(daysFromNow(tokens.expires_at)).toEqual(30);
+        expect(daysFromNow(accessToken.expires_at)).toEqual(30);
+        expect(daysFromNow(refreshToken.expires_at)).toEqual(30);
+      }));
+
+    it('issues tokens that never expire for a client without lifetimes', () =>
+      managedTransaction(app, async (em) => {
+        const tokens = await signIn({ accessTtl: null, refreshTtl: null });
+
+        expect(tokens.expires_at).toBeNull();
+        const refreshToken = await em.findOneOrFail(
+          RefreshTokenEntity,
+          tokenId(tokens.refresh_token),
+        );
+        expect(refreshToken.expires_at).toBeNull();
+        expect(await authenticates(tokens.access_token)).toBe(true);
+      }));
+
+    it('refuses an access token once its lifetime has passed', () =>
+      managedTransaction(app, async () => {
+        const tokens = await signIn({ accessTtl: 1 });
+        expect(await authenticates(tokens.access_token)).toBe(true);
+
+        // Only Date moves on: a real wait races wall-clock corrections
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+          vi.setSystemTime(Date.now() + 2000);
+          expect(await authenticates(tokens.access_token)).toBe(false);
+        } finally {
+          vi.useRealTimers();
+        }
+      }));
+  });
 
   describe('POST /oauth/token (password grant)', () => {
     it('issues tokens for an active password client and valid credentials', () =>
@@ -224,8 +303,6 @@ describe('OAuth token endpoints (e2e)', () => {
   });
 
   describe('POST /oauth/token (refresh_token grant)', () => {
-    const DAY = 24 * 60 * 60 * 1000;
-
     const refreshGrant = (client: TestClient, refreshToken: string) =>
       request(app.getHttpServer())
         .post('/oauth/token')
@@ -237,8 +314,12 @@ describe('OAuth token endpoints (e2e)', () => {
           client_secret: client.plainSecret,
         });
 
-    const issueTokens = async () => {
-      const client = await clientFactory(app, GrantTypes.ImplicitPassword);
+    const issueTokens = async (registration: ClientRegistration = {}) => {
+      const client = await clientFactory(
+        app,
+        GrantTypes.ImplicitPassword,
+        registration,
+      );
       const user = await userFactory(app, { password });
       const response = await passwordGrant(client, user).expect(
         HttpStatus.CREATED,
@@ -269,36 +350,93 @@ describe('OAuth token endpoints (e2e)', () => {
         expect(response.body.refresh_token).not.toEqual(refreshToken);
       }));
 
-    it('rotates: the used refresh token and its access token stop working', () =>
+    it('rotates: the used access token stops working, the new one works', () =>
+      managedTransaction(app, async () => {
+        const { client, accessToken, refreshToken } = await issueTokens();
+        expect(await authenticates(accessToken)).toBe(true);
+
+        const rotated = await refreshGrant(client, refreshToken).expect(
+          HttpStatus.CREATED,
+        );
+
+        expect(await authenticates(accessToken)).toBe(false);
+        expect(await authenticates(rotated.body.access_token as string)).toBe(
+          true,
+        );
+      }));
+
+    it('answers a reuse within the grace window with the same new pair', () =>
+      managedTransaction(app, async () => {
+        const { client, refreshToken } = await issueTokens();
+        const first = await refreshGrant(client, refreshToken).expect(
+          HttpStatus.CREATED,
+        );
+
+        const again = await refreshGrant(client, refreshToken).expect(
+          HttpStatus.CREATED,
+        );
+
+        expect(tokenId(again.body.access_token as string)).toEqual(
+          tokenId(first.body.access_token as string),
+        );
+        expect(tokenId(again.body.refresh_token as string)).toEqual(
+          tokenId(first.body.refresh_token as string),
+        );
+      }));
+
+    it('revokes the whole family when a rotated token is reused after the grace window', () =>
       managedTransaction(app, async (em) => {
-        const { client, user, refreshToken } = await issueTokens();
-        await refreshGrant(client, refreshToken).expect(HttpStatus.CREATED);
+        const { client, refreshToken } = await issueTokens();
+        const successor = await refreshGrant(client, refreshToken).expect(
+          HttpStatus.CREATED,
+        );
+        await em.execute(
+          `update oauth_refresh_tokens set rotated_at = now() - interval '31 seconds' where id = ?`,
+          [tokenId(refreshToken)],
+        );
 
         await refreshGrant(client, refreshToken).expect(
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
-        // only the new access token is left for the user
-        expect(await em.count(AccessTokenEntity, { user: user.id })).toEqual(1);
+
+        // The successor pair, which a thief may hold, is revoked too
+        expect(await authenticates(successor.body.access_token as string)).toBe(
+          false,
+        );
+        await refreshGrant(
+          client,
+          successor.body.refresh_token as string,
+        ).expect(HttpStatus.UNPROCESSABLE_ENTITY);
       }));
 
     // Regression: consumeToken gave the access token the refresh lifetime and vice versa
-    it('gives the new tokens their own lifetimes', () =>
+    it("gives the new tokens their own lifetimes, from the client's", () =>
       managedTransaction(app, async (em) => {
-        const { client, user, refreshToken } = await issueTokens();
-        await refreshGrant(client, refreshToken).expect(HttpStatus.CREATED);
+        const { client, refreshToken } = await issueTokens({
+          accessTtl: DAY / 1000,
+          refreshTtl: (2 * DAY) / 1000,
+        });
+        const rotated = await refreshGrant(client, refreshToken).expect(
+          HttpStatus.CREATED,
+        );
 
         em.clear();
-        const accessToken = await em.findOneOrFail(AccessTokenEntity, {
-          user: user.id,
-        });
-        const newRefresh = await em.findOneOrFail(RefreshTokenEntity, {
-          accessToken: accessToken.id,
-        });
+        const accessToken = await em.findOneOrFail(
+          AccessTokenEntity,
+          tokenId(rotated.body.access_token as string),
+        );
+        const newRefresh = await em.findOneOrFail(
+          RefreshTokenEntity,
+          tokenId(rotated.body.refresh_token as string),
+        );
 
         const accessLifetime = accessToken.expires_at!.getTime() - Date.now();
         const refreshLifetime = newRefresh.expires_at!.getTime() - Date.now();
-        expect(Math.round(accessLifetime / DAY)).toEqual(30);
-        expect(Math.round(refreshLifetime / DAY)).toEqual(60);
+        expect(Math.round(accessLifetime / DAY)).toEqual(1);
+        expect(Math.round(refreshLifetime / DAY)).toEqual(2);
+        expect(rotated.body.expires_at).toEqual(
+          accessToken.expires_at!.toISOString(),
+        );
       }));
 
     // Regression: a refresh token could be redeemed with any client's credentials
@@ -350,6 +488,45 @@ describe('OAuth token endpoints (e2e)', () => {
           .expect(HttpStatus.UNPROCESSABLE_ENTITY);
         expect(response.body.errors.refresh_token).toBeDefined();
       }));
+
+    // Real commits: with the test transaction, both requests would share one connection and the
+    // row lock could not make the second one wait
+    it('gives two parallel refreshes with the same token the same new pair', async () => {
+      const orm = app.get(MikroORM);
+      let client!: TestClient;
+      let user!: UserEntity;
+      await RequestContext.create(orm.em.fork(), async () => {
+        client = await clientFactory(app, GrantTypes.ImplicitPassword);
+        user = await userFactory(app, { password });
+      });
+      try {
+        const issued = await passwordGrant(client, user).expect(
+          HttpStatus.CREATED,
+        );
+        const refreshToken = issued.body.refresh_token as string;
+
+        const [one, two] = await Promise.all([
+          refreshGrant(client, refreshToken),
+          refreshGrant(client, refreshToken),
+        ]);
+
+        expect([one.status, two.status]).toEqual([
+          HttpStatus.CREATED,
+          HttpStatus.CREATED,
+        ]);
+        expect(tokenId(one.body.refresh_token as string)).toEqual(
+          tokenId(two.body.refresh_token as string),
+        );
+        expect(tokenId(one.body.access_token as string)).toEqual(
+          tokenId(two.body.access_token as string),
+        );
+      } finally {
+        // Tokens go with the client and user (ON DELETE CASCADE)
+        const em = orm.em.fork();
+        await em.nativeDelete(UserEntity, { id: user.id });
+        await em.nativeDelete(ClientEntity, { id: client.id });
+      }
+    });
 
     it('no longer serves the dedicated POST /oauth/refresh endpoint', async () => {
       await request(app.getHttpServer())

@@ -90,6 +90,26 @@ describe('OAuth client CLI (e2e)', () => {
         expect(client.scopes).toEqual([]);
       }));
 
+    it('gives tokens 30-day lifetimes by default, or the ones given ("none" never expires)', () =>
+      managedTransaction(app, async () => {
+        const standard = await reload(
+          (await generate.generateClient('Default', GrantTypes.PKCE)).client,
+        );
+        const custom = await reload(
+          (
+            await generate.generateClient('Custom', GrantTypes.PKCE, {
+              accessTtl: 900,
+              refreshTtl: null,
+            })
+          ).client,
+        );
+
+        expect([standard.access_ttl, standard.refresh_ttl]).toEqual([
+          2592000, 2592000,
+        ]);
+        expect([custom.access_ttl, custom.refresh_ttl]).toEqual([900, null]);
+      }));
+
     it.each([
       [{ redirectUris: ['http://app.example.com/callback'] }, 'must use https'],
       [{ redirectUris: ['https://app.example.com/cb#x'] }, 'fragment'],
@@ -130,6 +150,24 @@ describe('OAuth client CLI (e2e)', () => {
           'https://new.example.com/callback',
         ]);
         expect(updated.scopes).toEqual(['a', 'c']);
+      }));
+
+    it('sets the lifetimes given and keeps the others', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.PKCE, {
+          accessTtl: 600,
+          refreshTtl: 3600,
+        });
+
+        await update.updateClient(client.id, { accessTtl: null });
+        expect(await reload(client)).toEqual(
+          expect.objectContaining({ access_ttl: null, refresh_ttl: 3600 }),
+        );
+
+        await update.updateClient(client.id, { refreshTtl: 7200 });
+        expect(await reload(client)).toEqual(
+          expect.objectContaining({ access_ttl: null, refresh_ttl: 7200 }),
+        );
       }));
 
     it('refuses an invalid redirect URI and leaves the client unchanged', () =>
@@ -196,4 +234,32 @@ describe('OAuth client CLI (e2e)', () => {
         );
       }));
   });
+
+  // The query behind the production boot warning (TokenLifetimeWarningService)
+  it('finds the active clients whose access or refresh tokens never expire', () =>
+    managedTransaction(app, async () => {
+      const expiring = await clientFactory(app, GrantTypes.PKCE);
+      const noAccessExpiry = await clientFactory(app, GrantTypes.PKCE, {
+        accessTtl: null,
+      });
+      const noRefreshExpiry = await clientFactory(app, GrantTypes.PKCE, {
+        refreshTtl: null,
+      });
+      const revoked = await clientFactory(app, GrantTypes.PKCE, {
+        accessTtl: null,
+        refreshTtl: null,
+      });
+      app.get(ClientRepository).revoke(revoked);
+      await app.get(EntityManager).flush();
+
+      const found = (
+        await app.get(ClientRepository).findActiveWithoutExpiry()
+      ).map((client) => client.id);
+
+      expect(found).toEqual(
+        expect.arrayContaining([noAccessExpiry.id, noRefreshExpiry.id]),
+      );
+      expect(found).not.toContain(expiring.id);
+      expect(found).not.toContain(revoked.id);
+    }));
 });

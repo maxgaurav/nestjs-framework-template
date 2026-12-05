@@ -24,4 +24,18 @@ export class RefreshTokenEntity extends TimestampedEntity {
 
   @Property({ type: 'datetime', nullable: true })
   expires_at: Date | null = null;
+
+  /** When this token was exchanged for a new pair; it is kept to detect reuse */
+  @Property({ type: 'datetime', nullable: true })
+  rotated_at: Date | null = null;
+
+  /** The refresh token issued when this one was rotated */
+  @ManyToOne(() => RefreshTokenEntity, {
+    ref: true,
+    nullable: true,
+    deleteRule: 'set null',
+    foreignKeyName: 'oauth_refresh_tokens_successor_id_oauth_refresh_tokens_fk',
+    index: 'oauth_refresh_tokens_successor_id',
+  })
+  successor: Ref<RefreshTokenEntity> | null = null;
 }

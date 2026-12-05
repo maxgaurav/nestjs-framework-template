@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { HttpStatus } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import type { EntityManager } from '@mikro-orm/postgresql';
@@ -122,6 +123,7 @@ describe('Queries (e2e)', () => {
           client,
           user,
           expires_at: expiresAt,
+          family_id: randomUUID(),
         });
       token(u1, null);
       token(u1, new Date(Date.now() + 60_000));
