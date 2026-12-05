@@ -227,6 +227,67 @@ describe('Standard OAuth flow (e2e)', () => {
       }));
   });
 
+  describe('native apps (RFC 8252)', () => {
+    it.each([
+      [
+        'a custom scheme',
+        'com.example.app:/oauth/callback',
+        'com.example.app:/oauth/callback',
+      ],
+      [
+        'a loopback IP on the port the app listens on',
+        'http://127.0.0.1/oauth/callback',
+        'http://127.0.0.1:51004/oauth/callback',
+      ],
+    ])('signs a public client in through %s', (_case, registered, requested) =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.PKCE, {
+          isPublic: true,
+          redirectUris: [registered],
+        });
+        const user = await userFactory(app, { password });
+
+        const callback = await authorize(client, user, {
+          redirect_uri: requested,
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+        });
+        expect(callback.toString().startsWith(`${requested}?code=`)).toBe(true);
+
+        const tokens = await tokenRequest({
+          grant_type: TokenGrantTypes.AuthorizationCode,
+          code: callback.searchParams.get('code')!,
+          redirect_uri: requested,
+          client_id: client.id,
+          code_verifier: verifier,
+        }).expect(HttpStatus.OK);
+        await me(tokens.body.access_token as string).expect(HttpStatus.OK);
+      }),
+    );
+
+    it('keeps every other redirect URI an exact match', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.PKCE, {
+          isPublic: true,
+          redirectUris: ['http://localhost:4200/callback'],
+        });
+        const page = await request(app.getHttpServer())
+          .get('/oauth/authorization')
+          .query({
+            response_type: 'code',
+            client_id: client.id,
+            redirect_uri: 'http://localhost:4300/callback',
+            code_challenge: challenge,
+            code_challenge_method: 'S256',
+          })
+          .set('Accept', 'text/html')
+          .expect(HttpStatus.BAD_REQUEST);
+        expect(page.text).toContain(
+          'The redirect URI is not registered for this client',
+        );
+      }));
+  });
+
   describe('RFC 6750 bearer errors', () => {
     it('answers a request without a token with a bare Bearer challenge', async () => {
       const response = await me().expect(HttpStatus.UNAUTHORIZED);

@@ -150,6 +150,32 @@ Operations:
 - In local development, proxy `/api` and `/oauth` through the SPA dev server, so the browser sees
   one origin.
 
+### Native and desktop apps
+
+Native apps sign in through the **system browser** with code + PKCE (RFC 8252), never an
+embedded webview: they get every sign-in method of the authorization page (passkeys, MFA), and the
+browser's existing session.
+
+- **Browser:** iOS `ASWebAuthenticationSession`, Android Custom Tabs; desktop apps open the
+  system browser and listen on a loopback port.
+- **Client:** public, no secret (`--public`, grant `pkce`); tokens in the response body
+  (`token_delivery: body`, the default), stored in the Keychain / Keystore.
+- **Redirect URI:** a custom scheme (`com.example.app:/oauth/callback`), a claimed HTTPS link
+  (Universal Link / App Link), or for desktop apps a loopback IP:
+  `http://127.0.0.1/callback` or `http://[::1]/callback`. For loopback IPs the port is ignored
+  when matching (RFC 8252 §7.3), so the app can listen on any free port; every other URI, and
+  `localhost`, must match exactly.
+
+  ```bash
+  npm run app:command -- oauth:generate-client "Mobile app" pkce --public \
+    --redirect-uri com.example.app:/oauth/callback
+  npm run app:command -- oauth:generate-client "Desktop app" pkce --public \
+    --redirect-uri http://127.0.0.1/oauth/callback
+  ```
+
+- **Libraries:** AppAuth (iOS, Android), expo-auth-session (React Native). They speak the
+  standard flow described above unchanged.
+
 ### Rotating the token signing keys
 
 Bearer tokens are RS512, signed with a 4096-bit RSA key; each token names its key (`kid`).
