@@ -25,10 +25,12 @@ import { RedirectGenerator } from '../../../common/decorators/redirect-generator
 import { AuthorizationRedirector } from '../../redirections/authorization/authorization.redirector.js';
 import { AuthorizationGuard } from '../../guards/authorization/authorization.guard.js';
 import { RedirectRouteInterceptor } from '../../../common/interceptors/redirect-route/redirect-route.interceptor.js';
-import { TransactionInterceptor } from '../../../transaction-manager/interceptors/transaction/transaction.interceptor.js';
 import { UserEntity } from '../../../databases/entities/user.entity.js';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
-import { AuthorizationCompletionService } from '../../services/authorization-completion/authorization-completion.service.js';
+import {
+  AuthorizationSignInService,
+  type AuthorizationOutcome,
+} from '../../services/authorization-sign-in/authorization-sign-in.service.js';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { PasswordDto } from '../../dtos/password.dto.js';
 import { randomUUID } from 'node:crypto';
@@ -38,7 +40,6 @@ import { CheckShowPasswordGuard } from '../../guards/check-show-password/check-s
 import { CanRestartLoginGuard } from '../../guards/can-restart-login/can-restart-login.guard.js';
 import { RestartLoginRedirector } from '../../redirectors/restart-login/restart-login.redirector.js';
 import { AppendFormActionHeaderInterceptor } from '../../interceptors/append-form-action-header/append-form-action-header.interceptor.js';
-import { AuthorizationChallengeEntity } from '../../../databases/entities/oauth/authorization-challenge.entity.js';
 import { MapUserToSessionInterceptor } from '../../interceptors/map-user-to-session/map-user-to-session.interceptor.js';
 
 /** The sign-in form must be completed within this time (the form token expires) */
@@ -49,7 +50,7 @@ export const AUTHORIZATION_FORM_TOKEN_TTL_MS = 30 * 60 * 1000;
 export class AuthorizationController {
   constructor(
     protected readonly hashEncrypt: HashEncryptService,
-    protected readonly authorizationCompletion: AuthorizationCompletionService,
+    protected readonly authorizationSignIn: AuthorizationSignInService,
     protected readonly authorizationRequests: AuthorizationRequestService,
   ) {}
 
@@ -146,7 +147,6 @@ export class AuthorizationController {
     SessionErrorValidationInterceptor,
     OldInputsInterceptor,
     MapUserToSessionInterceptor,
-    TransactionInterceptor,
   )
   @Post('login')
   @LoggingDecorator({
@@ -165,14 +165,10 @@ export class AuthorizationController {
       authorization: AuthorizationDto;
     },
     @SessionDecorator() session: Session & Partial<SessionData>,
-  ): AuthorizationChallengeEntity {
-    // Written when the request's transaction commits
-    const challenge = this.authorizationCompletion.complete(
-      user,
-      authorization,
-    );
-    // The request is done: a code is issued for it
-    session.authorizationRequest = undefined;
-    return challenge;
+  ): Promise<AuthorizationOutcome> {
+    // The code, or the MFA step first when the user or the client needs it
+    return this.authorizationSignIn.signedIn(user, authorization, session, {
+      secondFactor: false,
+    });
   }
 }

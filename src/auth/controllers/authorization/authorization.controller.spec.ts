@@ -7,7 +7,7 @@ import {
 } from './authorization.controller.js';
 import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import { HashEncryptService } from '../../services/hash-encrypt/hash-encrypt.service.js';
-import { AuthorizationCompletionService } from '../../services/authorization-completion/authorization-completion.service.js';
+import { AuthorizationSignInService } from '../../services/authorization-sign-in/authorization-sign-in.service.js';
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { AuthorizationDto } from '../../dtos/authorization.dto.js';
@@ -36,7 +36,7 @@ describe('AuthorizationController', () => {
           useValue: {},
         },
         {
-          provide: AuthorizationCompletionService,
+          provide: AuthorizationSignInService,
           useValue: {},
         },
         {

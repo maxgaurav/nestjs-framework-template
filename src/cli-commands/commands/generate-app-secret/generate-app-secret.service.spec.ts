@@ -11,8 +11,8 @@ import { join } from 'node:path';
 import {
   AppSecretExistsError,
   GenerateAppSecretService,
-  readAppSecret,
-  upsertAppSecret,
+  readEnvValue,
+  upsertEnvValue,
 } from './generate-app-secret.service.js';
 
 describe('GenerateAppSecretService', () => {
@@ -87,8 +87,35 @@ describe('GenerateAppSecretService', () => {
     );
   });
 
+  it('sets MFA_ENCRYPTION_KEY without touching APP_SECRET', () => {
+    writeFileSync(envFile, 'APP_SECRET=app\nMFA_ENCRYPTION_KEY=\n');
+
+    const result = service.writeMfaKeyToEnvFile(envFile, 'm'.repeat(64));
+
+    expect(result.replaced).toBe(false);
+    expect(readFileSync(envFile, 'utf8')).toEqual(
+      `APP_SECRET=app\nMFA_ENCRYPTION_KEY=${'m'.repeat(64)}\n`,
+    );
+  });
+
+  it('rotates the MFA key, keeping the old ones newest first for reading', () => {
+    writeFileSync(
+      envFile,
+      'MFA_ENCRYPTION_KEY=second\nMFA_PREVIOUS_ENCRYPTION_KEYS=first\n',
+    );
+    expect(() => service.writeMfaKeyToEnvFile(envFile, 'third')).toThrow(
+      AppSecretExistsError,
+    );
+
+    service.writeMfaKeyToEnvFile(envFile, 'third', true);
+
+    expect(readFileSync(envFile, 'utf8')).toEqual(
+      'MFA_ENCRYPTION_KEY=third\nMFA_PREVIOUS_ENCRYPTION_KEYS=second,first\n',
+    );
+  });
+
   it('keeps Windows line endings', () => {
-    expect(upsertAppSecret('A=1\r\nB=2\r\n', 'x')).toEqual(
+    expect(upsertEnvValue('A=1\r\nB=2\r\n', 'x')).toEqual(
       'A=1\r\nB=2\r\nAPP_SECRET=x\r\n',
     );
   });
@@ -100,6 +127,6 @@ describe('GenerateAppSecretService', () => {
     ['APP_SECRET=', ''],
     ['OTHER=1', ''],
   ])('reads %s as %j', (text, expected) => {
-    expect(readAppSecret(text)).toEqual(expected);
+    expect(readEnvValue(text)).toEqual(expected);
   });
 });

@@ -1,0 +1,34 @@
+{% extends './authorization-layout.twig' %}
+{% block appTitle %}
+  Two-factor authentication
+{% endblock %}
+
+{% block headerMessage %}
+  {% if setup %}
+    This application requires two-factor authentication: set up an authenticator app to continue
+  {% else %}
+    Enter the code from your authenticator app
+  {% endif %}
+{% endblock %}
+{% block authorizationContent %}
+  <div class="mfa-form">
+    {% include '../partials/validationErrors.twig' %}
+    {% if setup %}
+      <p>Add this account to your authenticator app, then enter the code it shows.</p>
+      <p><a href="{{ uri|e('html_attr') }}" data-otpauth-uri>Open in an authenticator app</a></p>
+      <p>Or type this key: <code data-secret>{{ secret|e }}</code></p>
+    {% endif %}
+    <form action="{{ url(setup ? 'oauth/authorization/mfa/setup' : 'oauth/authorization/mfa') }}" method="POST">
+      <div class="form-group">
+        <label for="code" class="form-label">Code</label>
+        <input id="code" name="code" class="form-control" autocomplete="one-time-code" required autofocus>
+        {% if not setup %}
+          <div class="form-text">Lost your device? Enter one of your recovery codes.</div>
+        {% endif %}
+      </div>
+      <div class="form-group mt-4">
+        <button class="btn btn-primary w-100 btn-lg">Verify</button>
+      </div>
+    </form>
+  </div>
+{% endblock %}

@@ -34,6 +34,7 @@
     "@mikro-orm/migrations": "^7.2.13",
     "@mikro-orm/nestjs": "^7.1.0",
     "@mikro-orm/postgresql": "^7.2.13",
+    "@nestjs/authentication": "^1.0.0",
     "@nestjs/common": "^12.6.0",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.6.0",

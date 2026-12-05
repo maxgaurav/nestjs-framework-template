@@ -401,5 +401,26 @@ describe('OAuth client CLI (e2e)', () => {
           }),
         );
       }));
+
+    it('turns require_mfa on and off, leaving it alone otherwise', () =>
+      managedTransaction(app, async () => {
+        const created = await generate.generateClient(
+          'Admin',
+          GrantTypes.PKCE,
+          {
+            redirectUris: ['https://admin.example.com/callback'],
+            isPublic: true,
+            requireMfa: true,
+          },
+        );
+        expect((await reload(created.client)).require_mfa).toBe(true);
+
+        await update.updateClient(created.client.id, {
+          addScopes: ['read'],
+        });
+        expect((await reload(created.client)).require_mfa).toBe(true);
+        await update.updateClient(created.client.id, { requireMfa: false });
+        expect((await reload(created.client)).require_mfa).toBe(false);
+      }));
   });
 });

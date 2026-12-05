@@ -26,6 +26,8 @@ export interface ClientRegistration {
   cookieSlug?: string | null;
   /** Origins a cookie client's requests may come from */
   allowedOrigins?: string[];
+  /** Users must pass a second factor to sign in to it; default false */
+  requireMfa?: boolean;
 }
 
 export interface ClientRegistrationChanges {
@@ -43,6 +45,8 @@ export interface ClientRegistrationChanges {
   cookieSlug?: string | null;
   addOrigins?: string[];
   removeOrigins?: string[];
+  /** Unchanged when left out */
+  requireMfa?: boolean;
 }
 
 /** A new client and its plain secret, which is never stored and only shown once */
@@ -152,6 +156,7 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
       tokenDelivery = TokenDelivery.Body,
       cookieSlug = null,
       allowedOrigins = [],
+      requireMfa = false,
     }: ClientRegistration = {},
   ): CreatedClient {
     const secret = isPublic ? null : this.generateSecret();
@@ -167,6 +172,7 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
       token_delivery: tokenDelivery,
       cookie_slug: cookieSlug,
       allowed_origins: applyListChanges([], allowedOrigins),
+      require_mfa: requireMfa,
     });
     return { client, secret };
   }
@@ -223,6 +229,9 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
       changes.addOrigins,
       changes.removeOrigins,
     );
+    if (changes.requireMfa !== undefined) {
+      client.require_mfa = changes.requireMfa;
+    }
     return client;
   }
 

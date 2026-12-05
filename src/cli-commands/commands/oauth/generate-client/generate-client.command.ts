@@ -12,6 +12,7 @@ interface GenerateClientOptions {
   tokenDelivery?: TokenDelivery;
   cookieSlug?: string;
   origin?: string[];
+  requireMfa?: boolean;
   /** Validated `seconds|none`: nest-commander turns a parser's null into "" */
   accessTtl?: string;
   refreshTtl?: string;
@@ -50,6 +51,7 @@ export class GenerateClientCommand extends CommandRunner {
       tokenDelivery: options.tokenDelivery ?? TokenDelivery.Body,
       cookieSlug: options.cookieSlug ?? null,
       allowedOrigins: options.origin ?? [],
+      requireMfa: options.requireMfa ?? false,
       ...(options.accessTtl === undefined
         ? {}
         : { accessTtl: parseTokenTtl(options.accessTtl) }),
@@ -104,6 +106,15 @@ export class GenerateClientCommand extends CommandRunner {
       );
     }
     return value;
+  }
+
+  @Option({
+    flags: '--require-mfa',
+    description:
+      'Users must pass a second factor (authenticator or user-verified passkey) to sign in',
+  })
+  parseRequireMfa(): boolean {
+    return true;
   }
 
   @Option({

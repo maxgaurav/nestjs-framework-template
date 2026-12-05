@@ -23,3 +23,6 @@ process.env['ARGON2_ALLOW_BELOW_MINIMUM'] = 'true';
 process.env['ARGON2_MEMORY_KIB'] ??= '1024';
 process.env['ARGON2_PASSES'] ??= '1';
 process.env['ARGON2_PARALLELISM'] ??= '1';
+// A fixed key, so suites do not depend on the local .env having run the generator
+process.env['MFA_ENCRYPTION_KEY'] ??=
+  'e2e-only-mfa-key-not-used-anywhere-else-01234567';

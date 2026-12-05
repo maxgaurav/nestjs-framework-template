@@ -14,6 +14,8 @@ interface UpdateClientOptions {
   cookieSlug?: string;
   addOrigin?: string[];
   removeOrigin?: string[];
+  /** Validated `on|off` */
+  requireMfa?: string;
   /** Validated `seconds|none`: nest-commander turns a parser's null into "" */
   accessTtl?: string;
   refreshTtl?: string;
@@ -67,6 +69,9 @@ export class UpdateClientCommand extends CommandRunner {
         ...(options.refreshTtl === undefined
           ? {}
           : { refreshTtl: parseTokenTtl(options.refreshTtl) }),
+        ...(options.requireMfa === undefined
+          ? {}
+          : { requireMfa: options.requireMfa === 'on' }),
       },
       { rotateSecret: options.rotateSecret ?? false },
     );
@@ -118,6 +123,18 @@ export class UpdateClientCommand extends CommandRunner {
   })
   parseRemoveOrigin(value: string, previous?: string[]): string[] {
     return collect(value, previous);
+  }
+
+  @Option({
+    flags: '--require-mfa <on|off>',
+    description:
+      'Whether users must pass a second factor (authenticator or user-verified passkey) to sign in',
+  })
+  parseRequireMfa(value: string): string {
+    if (value !== 'on' && value !== 'off') {
+      throw new Error(`Invalid --require-mfa "${value}". Allowed: on, off`);
+    }
+    return value;
   }
 
   @Option({

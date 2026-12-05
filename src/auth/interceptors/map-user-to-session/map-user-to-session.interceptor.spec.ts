@@ -1,7 +1,6 @@
 import { MapUserToSessionInterceptor } from './map-user-to-session.interceptor.js';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthService } from '../../services/auth/auth.service.js';
-import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 
 describe('MapUserToSessionInterceptor', () => {
   let interceptor: MapUserToSessionInterceptor;
@@ -12,10 +11,6 @@ describe('MapUserToSessionInterceptor', () => {
         MapUserToSessionInterceptor,
         {
           provide: AuthService,
-          useValue: {},
-        },
-        {
-          provide: AuthorizationChallengeRepository,
           useValue: {},
         },
       ],

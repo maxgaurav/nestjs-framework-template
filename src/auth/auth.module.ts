@@ -34,6 +34,22 @@ import { AuthorizationCodeGrantType } from './grant-types/authorization-code/aut
 import { AuthorizationController } from './controllers/authorization/authorization.controller.js';
 import { PasswordRedirector } from './redirections/password/password.redirector.js';
 import { RestartLoginRedirector } from './redirectors/restart-login/restart-login.redirector.js';
+import { AuthenticationModule } from '@nestjs/authentication';
+import { authenticationOptions } from './helpers/authentication-options/authentication-options.js';
+import type {
+  MfaConfig,
+  PasskeyConfig,
+  SystemConfig,
+} from '../environment/environment-types.interface.js';
+import { DatabaseMfaStore } from './stores/database-mfa/database-mfa.store.js';
+import { DatabasePasskeyStore } from './stores/database-passkey/database-passkey.store.js';
+import { UnusedSessionStore } from './stores/unused-session/unused-session.store.js';
+import { AuthorizationSignInService } from './services/authorization-sign-in/authorization-sign-in.service.js';
+import { AuthorizationMfaService } from './services/authorization-mfa/authorization-mfa.service.js';
+import { AuthorizationPasskeyService } from './services/authorization-passkey/authorization-passkey.service.js';
+import { MfaCodeService } from './services/mfa-code/mfa-code.service.js';
+import { AuthorizationMfaController } from './controllers/authorization-mfa/authorization-mfa.controller.js';
+import { AuthorizationPasskeyController } from './controllers/authorization-passkey/authorization-passkey.controller.js';
 
 @Global()
 @Module({
@@ -44,6 +60,17 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: signInThrottlerOptions,
+    }),
+    // Only MfaService and PasskeyService are used, as checkers: never its global guard
+    AuthenticationModule.forRootAsync({
+      globalGuard: false,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) =>
+        authenticationOptions(
+          config.getOrThrow<SystemConfig>('system'),
+          config.getOrThrow<MfaConfig>('mfa'),
+          config.getOrThrow<PasskeyConfig>('passkey'),
+        ),
     }),
   ],
   providers: [
@@ -69,9 +96,26 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     RefreshTokenGrantType,
     PasswordRedirector,
     RestartLoginRedirector,
+    DatabaseMfaStore,
+    DatabasePasskeyStore,
+    UnusedSessionStore,
+    AuthorizationSignInService,
+    AuthorizationMfaService,
+    AuthorizationPasskeyService,
+    MfaCodeService,
   ],
-  controllers: [OauthController, AuthorizationController],
-  exports: [AuthService, HashEncryptService, TokenCookiesService],
+  controllers: [
+    OauthController,
+    AuthorizationController,
+    AuthorizationMfaController,
+    AuthorizationPasskeyController,
+  ],
+  exports: [
+    AuthService,
+    HashEncryptService,
+    TokenCookiesService,
+    MfaCodeService,
+  ],
 })
 export class AuthModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

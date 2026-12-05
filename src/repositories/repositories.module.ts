@@ -4,6 +4,8 @@ import { ClientRepository } from './client/client.repository.js';
 import { AuthorizationChallengeRepository } from './authorization-challenge/authorization-challenge.repository.js';
 import { AccessTokenRepository } from './access-token/access-token.repository.js';
 import { RefreshTokenRepository } from './refresh-token/refresh-token.repository.js';
+import { MfaRepository } from './mfa/mfa.repository.js';
+import { PasskeyRepository } from './passkey/passkey.repository.js';
 
 const repositories = [
   UserRepository,
@@ -11,6 +13,8 @@ const repositories = [
   AuthorizationChallengeRepository,
   AccessTokenRepository,
   RefreshTokenRepository,
+  MfaRepository,
+  PasskeyRepository,
 ];
 
 @Global()

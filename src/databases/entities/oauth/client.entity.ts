@@ -36,6 +36,10 @@ export class ClientEntity extends TimestampedEntity {
   @Property({ type: 'boolean', default: false })
   is_revoked: Opt<boolean> = false;
 
+  /** Users must pass a second factor (MFA, or a user-verified passkey) to sign in to this client */
+  @Property({ type: 'boolean', default: false })
+  require_mfa: Opt<boolean> = false;
+
   @Property({ type: 'string' })
   grant_type!: GrantTypes;
 

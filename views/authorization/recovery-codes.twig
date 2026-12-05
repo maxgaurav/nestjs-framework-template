@@ -1,0 +1,19 @@
+{% extends './authorization-layout.twig' %}
+{% block appTitle %}
+  Recovery codes
+{% endblock %}
+
+{% block headerMessage %}
+  Two-factor authentication is on. Keep these recovery codes somewhere safe: each one signs you in
+  once if you lose your device. They are shown only now.
+{% endblock %}
+{% block authorizationContent %}
+  <ul class="list-unstyled font-monospace text-center" data-recovery-codes>
+    {% for code in codes %}
+      <li>{{ code|e }}</li>
+    {% endfor %}
+  </ul>
+  <form action="{{ url('oauth/authorization/mfa/continue') }}" method="POST">
+    <button class="btn btn-primary w-100 btn-lg">I saved them, continue</button>
+  </form>
+{% endblock %}

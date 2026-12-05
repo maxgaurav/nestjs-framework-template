@@ -15,6 +15,21 @@ export const authorizeInBrowser = async (
   password: string,
   query: Record<string, string> = {},
 ): Promise<URL> => {
+  const { location } = await passwordSignIn(app, client, user, password, query);
+  return new URL(location);
+};
+
+/**
+ * The authorization page up to the password step: where it sends the browser next (the client,
+ * or the MFA step), and the browser to go on with
+ */
+export const passwordSignIn = async (
+  app: INestApplication,
+  client: ClientEntity,
+  user: UserEntity,
+  password: string,
+  query: Record<string, string> = {},
+) => {
   const browser = request.agent(app.getHttpServer());
   const page = await browser
     .get('/oauth/authorization')
@@ -51,5 +66,5 @@ export const authorizeInBrowser = async (
     .set('Accept', 'text/html')
     .send({ token: passwordToken, email: user.email, password })
     .expect(HttpStatus.FOUND);
-  return new URL(login.headers['location'] as string);
+  return { browser, location: login.headers['location'] as string };
 };
