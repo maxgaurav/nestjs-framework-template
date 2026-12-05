@@ -1,6 +1,6 @@
 # OAuth server hardening plan
 
-Status: **01, 02a, 10, 03, the MikroORM migration and 02b done**. Plan written 2026-12-04 against `master` @ `a222dde`.
+Status: **01, 02a, 10, 03, the MikroORM migration, 02b and 04 done**. Plan written 2026-12-04 against `master` @ `a222dde`.
 
 Specs: [RFC 6749](https://www.rfc-editor.org/rfc/rfc6749) (OAuth 2.0) ·
 [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636) (PKCE) ·
@@ -81,7 +81,7 @@ this table:
 | 4  | 03 | [Structure clean-up: remove Passport, one completion path](./03-structure-cleanup.md) | 02a | ✅ |
 | 5  | –  | **MikroORM migration** ([`migrate-mikro-orm/`](../migrate-mikro-orm/README.md), phases 01–10) | 03 | ✅ |
 | 6  | 02b | [Per-client token lifetimes, refresh-token reuse detection](./02b-refresh-and-lifetimes.md) | MikroORM | ⬜✅ |
-| 7  | 04 | [Standard parameter names (backward compatible)](./04-standard-wire-format.md) | 02b | ⬜ |
+| 7  | 04 | [Standard parameter names (standard only; see Outcome)](./04-standard-wire-format.md) | 02b | ✅ |
 | 8  | 05 | [Cookie mode for SPAs, one session per SPA](./05-cookie-mode-spa.md) | 04 | ⬜ |
 | 8  | 06 | [MFA and passkeys on the authorization page](./06-mfa-and-passkeys.md) | MikroORM, 03 | ⬜ |
 | 9  | 07 | [Google SSO, magic link, silent login](./07-sso-magic-link-silent-login.md) | 06 | ⬜ |
@@ -107,8 +107,9 @@ Notes:
 3. **The `password` grant is deprecated.** It stays only for apps migrating from older codebases.
    Do not extend it. **It is kept, not removed** (decided 2026-12-05): phase 08 no longer removes
    it.
-4. **Backward compatibility:** the old parameter and grant names keep their current behaviour and
-   response format. The standard names (phase 04) get the strict rules and standard responses.
+4. ~~**Backward compatibility:** the old parameter and grant names keep their current behaviour and
+   response format.~~ Superseded (2026-12-05) by the new-project rule: phase 04 replaced the old
+   names with the standard ones. Only the deprecated `password` grant keeps its old 422 errors.
    **Exception:** redirect URI registration (phase 01) applies to every request, old names
    included, because it closes a takeover.
 5. **Redirect URIs:** a list per client (`redirect_uris`), matched by exact string comparison, no

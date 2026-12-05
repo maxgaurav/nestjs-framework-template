@@ -5,6 +5,7 @@ import { AuthorizationChallengeEntity } from '../../databases/entities/oauth/aut
 import { UserEntity } from '../../databases/entities/user.entity.js';
 import type { Loaded } from '@mikro-orm/core';
 import { LoggingDecorator } from '../../common/decorators/logging.decorator.js';
+import { PKCE_METHOD } from '../../auth/helpers/pkce/pkce.js';
 import { TransactionProviderService } from '../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 
 /** How long an authorization code can be redeemed; RFC 6749 §4.1.2 recommends 10 minutes at most */
@@ -26,40 +27,23 @@ export class AuthorizationChallengeRepository extends BaseRepository<Authorizati
   }
 
   /**
-   * A code for the PKCE grant, bound to the challenge and redirect URI
+   * An authorization code for the user and client, bound to the redirect URI it is sent to and,
+   * when the request sent one, to its PKCE S256 challenge
    */
   @LoggingDecorator({
     messageBefore: 'Creating authorization challenge record',
   })
-  public createWithPkceCodeChallenge(
-    user: UserEntity,
-    clientId: string,
-    data: Pick<
-      AuthorizationChallengeEntity,
-      'challenge' | 'algorithm' | 'redirect_uri'
-    >,
-  ): AuthorizationChallengeEntity {
-    return this.create({
-      user,
-      client: clientId,
-      expires_at: this.expiresAt(),
-      ...data,
-    });
-  }
-
-  /**
-   * A code for the authorization-code grant, bound to the redirect URI it is sent to
-   */
-  public createForAuthorizationCode(
+  public createCode(
     user: UserEntity,
     clientId: string,
     redirectUri: string,
+    codeChallenge: string | null,
   ): AuthorizationChallengeEntity {
     return this.create({
       user,
       client: clientId,
-      challenge: '',
-      algorithm: '',
+      challenge: codeChallenge ?? '',
+      algorithm: codeChallenge === null ? '' : PKCE_METHOD,
       redirect_uri: redirectUri,
       expires_at: this.expiresAt(),
     });

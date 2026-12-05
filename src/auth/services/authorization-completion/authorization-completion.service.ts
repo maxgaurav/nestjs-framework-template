@@ -3,18 +3,12 @@ import { AuthorizationChallengeRepository } from '../../../repositories/authoriz
 import type { AuthorizationChallengeEntity } from '../../../databases/entities/oauth/authorization-challenge.entity.js';
 import type { UserEntity } from '../../../databases/entities/user.entity.js';
 import type { AuthorizationDto } from '../../dtos/authorization.dto.js';
-import { GrantTypes } from '../../grant-types/grant-type-implementation.js';
-
-export class GrantTypeNotAllowedError extends Error {
-  constructor(grantType: string) {
-    super(`Grant type ${grantType} is not allowed in authorization flow`);
-  }
-}
 
 /**
  * The one place where a signed-in user becomes an authorization code. Every sign-in method on
  * the authorization page (password today; MFA, passkeys, Google, magic link later) resolves the
- * user, then calls `complete` with the validated authorization request.
+ * user, then calls `complete` with the authorization request, which
+ * `AuthorizationRequestService` accepted before the sign-in page was shown.
  */
 @Injectable()
 export class AuthorizationCompletionService {
@@ -23,7 +17,7 @@ export class AuthorizationCompletionService {
   ) {}
 
   /**
-   * Issues the code (an authorization challenge) for the request's grant type
+   * Issues the code, bound to the redirect URI and the PKCE challenge when one was sent
    * @param user who signed in
    * @param authorization what they authorize
    */
@@ -31,25 +25,13 @@ export class AuthorizationCompletionService {
     user: UserEntity,
     authorization: AuthorizationDto,
   ): AuthorizationChallengeEntity {
-    switch (authorization.grant_type) {
-      case GrantTypes.PKCE:
-        return this.authorizationChallengeRepo.createWithPkceCodeChallenge(
-          user,
-          authorization.client_id,
-          {
-            challenge: authorization.code_challenge as string,
-            algorithm: authorization.algorithm as string,
-            redirect_uri: authorization.redirect_url,
-          },
-        );
-      case GrantTypes.AuthorizationCode:
-        return this.authorizationChallengeRepo.createForAuthorizationCode(
-          user,
-          authorization.client_id,
-          authorization.redirect_url,
-        );
-      default:
-        throw new GrantTypeNotAllowedError(authorization.grant_type);
-    }
+    return this.authorizationChallengeRepo.createCode(
+      user,
+      authorization.client_id,
+      authorization.redirect_uri,
+      typeof authorization.code_challenge === 'string'
+        ? authorization.code_challenge
+        : null,
+    );
   }
 }

@@ -23,11 +23,14 @@ describe('GET /oauth/authorization (e2e)', () => {
       .query(query)
       .set('Accept', 'text/html');
 
-  const validQuery = (clientId: string) => ({
-    grant_type: GrantTypes.AuthorizationCode,
+  const redirectUri = 'http://localhost:4200/callback';
+  const validQuery = (clientId: string): Record<string, string> => ({
+    response_type: 'code',
     client_id: clientId,
-    redirect_url: 'http://localhost:4200/callback',
+    redirect_uri: redirectUri,
   });
+  // RFC 7636 appendix B
+  const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 
   it('shows the login page for a valid request', () =>
     managedTransaction(app, async () => {
@@ -49,7 +52,7 @@ describe('GET /oauth/authorization (e2e)', () => {
       'data-testid="invalid-authorization-request"',
     );
     expect(response.text).toContain('client_id');
-    expect(response.text).toContain('redirect_url');
+    expect(response.text).toContain('redirect_uri');
   });
 
   // Regression: the client lookup ran on a non-UUID and Postgres failed the request (500)
@@ -81,5 +84,74 @@ describe('GET /oauth/authorization (e2e)', () => {
         errors: expect.objectContaining({ client_id: expect.any(Array) }),
       }),
     );
+  });
+
+  describe('refusals once the client and redirect URI are valid (RFC 6749 §4.1.2.1)', () => {
+    /** The error parameters of the redirect back to the client */
+    const redirectedError = (response: request.Response) => {
+      expect(response.status).toEqual(HttpStatus.FOUND);
+      const location = new URL(response.headers['location'] as string);
+      expect(`${location.origin}${location.pathname}`).toEqual(redirectUri);
+      expect(location.searchParams.get('code')).toBeNull();
+      return {
+        error: location.searchParams.get('error'),
+        state: location.searchParams.get('state'),
+      };
+    };
+
+    it.each([
+      ['no response_type', { response_type: '' }, 'invalid_request'],
+      [
+        'response_type=token',
+        { response_type: 'token' },
+        'unsupported_response_type',
+      ],
+      [
+        'the plain PKCE method',
+        { code_challenge: challenge, code_challenge_method: 'plain' },
+        'invalid_request',
+      ],
+      [
+        'a challenge without a method (plain by default)',
+        { code_challenge: challenge },
+        'invalid_request',
+      ],
+    ])('sends %s back as %s, with the state', (_case, query, error) =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.AuthorizationCode);
+        const response = await authorize({
+          ...validQuery(client.id),
+          state: 'xyz',
+          ...query,
+        });
+
+        expect(redirectedError(response)).toEqual({ error, state: 'xyz' });
+      }),
+    );
+
+    it('requires PKCE from a public client', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.PKCE, {
+          isPublic: true,
+        });
+
+        expect(redirectedError(await authorize(validQuery(client.id)))).toEqual(
+          { error: 'invalid_request', state: null },
+        );
+        await authorize({
+          ...validQuery(client.id),
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+        }).expect(HttpStatus.OK);
+      }));
+
+    it('refuses a client registered for the password grant', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.ImplicitPassword);
+
+        expect(
+          redirectedError(await authorize(validQuery(client.id))).error,
+        ).toEqual('unauthorized_client');
+      }));
   });
 });

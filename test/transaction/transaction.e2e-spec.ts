@@ -56,7 +56,7 @@ describe('E2E transaction setup', () => {
           email: user.email,
           password,
         })
-        .expect(HttpStatus.CREATED);
+        .expect(HttpStatus.OK);
 
       expect(response.body).toEqual(
         expect.objectContaining({

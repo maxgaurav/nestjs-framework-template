@@ -58,6 +58,29 @@ only its hash is stored.
 > to this template; it stays, but deprecated (no new features). Create `pkce` (or `authorization-code`) clients for new
 > apps; sign-in methods added to the authorization page (SSO, passkeys, MFA) never apply to it.
 
+### Signing users in
+
+The server speaks standard OAuth 2.0, so client libraries (AppAuth, oidc-client-ts,
+expo-auth-session) work unchanged:
+
+1. **Authorize:** send the browser to `GET /oauth/authorization?response_type=code&client_id=…&redirect_uri=…&state=…&code_challenge=…&code_challenge_method=S256`.
+   PKCE is required for public clients and accepted from confidential ones; only `S256`. An
+   unknown client or unregistered redirect URI gets an error page; any other problem goes back to
+   the redirect URI as `?error=…&error_description=…&state=…` (RFC 6749 §4.1.2.1).
+2. **Callback:** the user signs in on the authorization page and comes back with `?code=…&state=…`.
+3. **Token:** `POST /oauth/token` (form-urlencoded or JSON) with `grant_type=authorization_code`,
+   `code`, `redirect_uri`, `client_id` and `code_verifier`. A confidential client authenticates
+   with HTTP Basic or `client_secret` in the body (not both).
+4. **Refresh:** `grant_type=refresh_token` with `refresh_token` and the same client
+   authentication (a public client sends its `client_id`). Each refresh rotates the token.
+
+Responses carry `access_token`, `token_type: "Bearer"`, `expires_in` (left out when the token
+never expires) and `refresh_token`, plus `expires_at` and `type`. Errors are RFC 6749 §5.2
+`{ error, error_description }` (400, or 401 `invalid_client`). API routes answer 401 with
+`WWW-Authenticate: Bearer` (RFC 6750). The deprecated `password` grant
+(`grant_type=password`, `client_id`, `client_secret`, `email`, `password`) answers as before:
+422 with a validation array.
+
 ### Rotating the token signing keys
 
 Bearer tokens are RS512, signed with a 4096-bit RSA key; each token names its key (`kid`).
@@ -105,8 +128,8 @@ Run with `npm run app:command -- <command>`; `--help` lists them all.
 | `app:generate-secret [--show] [--force]`                                | Generate `APP_SECRET` into the env file. Replacing one logs out every session and invalidates values encrypted with it |
 | `oauth:generate-keys [--rotate \| --force]`                             | Generate the RS512 key pair (4096-bit) in `storage/`. `--rotate` keeps issued tokens valid; `--force` invalidates them |
 | `oauth:keys:drop-previous`                                              | Delete the public key kept by `--rotate`; tokens it signed stop working after a restart                                |
-| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public` |
-| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--rotate-secret`                        |
+| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public`, `--access-ttl` / `--refresh-ttl <seconds\|none>` |
+| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--access-ttl` / `--refresh-ttl`; `--rotate-secret` |
 | `database:create` / `database:drop`                                     | Create or drop the configured database                                                                                 |
 | `migration:make <name>`                                                 | Create an empty migration in `src/databases/migrations/` to write by hand                                              |
 | `migration:run` / `migration:rollback [--till N]` / `migration:refresh` | Apply, roll back or re-run migrations                                                                                  |

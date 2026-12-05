@@ -5,6 +5,7 @@ import { ClientEntity } from '../../databases/entities/oauth/client.entity.js';
 import { RandomByteGeneratorService } from '../../common/services/random-byte-generator/random-byte-generator.service.js';
 import { GrantTypes } from '../../auth/grant-types/grant-type-implementation.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { isUUID } from 'class-validator';
 import { DEFAULT_TOKEN_TTL_SECONDS } from '../../auth/helpers/token-lifetime/token-lifetime.js';
 
 export interface ClientRegistration {
@@ -85,10 +86,38 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
     id: string,
     secret: string,
   ): Promise<ClientEntity | null> {
-    const client = await this.findOneBy({ id, is_revoked: false });
+    const client = await this.findActive(id);
     return client?.secret && secretMatches(secret, client.secret)
       ? client
       : null;
+  }
+
+  /**
+   * The client a token request authenticates as (RFC 6749 §2.3): an active client whose secret
+   * matches, or an active public client sending no secret. A confidential client without its
+   * secret, or a public client with one, does not authenticate.
+   */
+  public async findForAuthentication(
+    id: string,
+    secret: string | null,
+  ): Promise<ClientEntity | null> {
+    const client = await this.findActive(id);
+    if (!client) {
+      return null;
+    }
+    if (client.secret === null) {
+      return secret === null ? client : null;
+    }
+    return secret !== null && secretMatches(secret, client.secret)
+      ? client
+      : null;
+  }
+
+  /** An active (not revoked) client; null for an id that is not a UUID, without a query */
+  private findActive(id: string): Promise<ClientEntity | null> {
+    return isUUID(id)
+      ? this.findOneBy({ id, is_revoked: false })
+      : Promise.resolve(null);
   }
 
   /**

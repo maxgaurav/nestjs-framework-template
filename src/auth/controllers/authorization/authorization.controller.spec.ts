@@ -11,6 +11,7 @@ import { AuthorizationCompletionService } from '../../services/authorization-com
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { AuthorizationDto } from '../../dtos/authorization.dto.js';
+import { AuthorizationRequestService } from '../../services/authorization-request/authorization-request.service.js';
 import { AuthService } from '../../services/auth/auth.service.js';
 
 describe('AuthorizationController', () => {
@@ -37,6 +38,11 @@ describe('AuthorizationController', () => {
         {
           provide: AuthorizationCompletionService,
           useValue: {},
+        },
+        {
+          // The request checks are unit tested on their own and covered end to end
+          provide: AuthorizationRequestService,
+          useValue: { assertAcceptable: () => Promise.resolve() },
         },
       ],
     })

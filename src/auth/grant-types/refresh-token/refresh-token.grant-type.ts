@@ -1,16 +1,10 @@
-import {
-  Injectable,
-  Logger,
-  Scope,
-  UnprocessableEntityException,
-  ValidationError,
-} from '@nestjs/common';
+import { Injectable, Logger, Scope } from '@nestjs/common';
 import {
   GrantTypeImplementation,
   GrantTypeResult,
 } from '../grant-type-implementation.js';
 import { AuthService } from '../../services/auth/auth.service.js';
-import { ClientRepository } from '../../../repositories/client/client.repository.js';
+import { ClientEntity } from '../../../databases/entities/oauth/client.entity.js';
 import { AccessTokenRepository } from '../../../repositories/access-token/access-token.repository.js';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
@@ -21,9 +15,9 @@ import {
 import { invalidRefreshToken } from './invalid-refresh-token.js';
 
 /**
- * RFC 6749 §6 refresh: `grant_type=refresh_token` with `refresh_token`, `client_id`,
- * `client_secret` on the token endpoint. The refresh token must belong to the authenticating
- * client and be exchangeable (unexpired, unrotated, its family not revoked); the token endpoint
+ * RFC 6749 §6 refresh: `grant_type=refresh_token` with `refresh_token` on the token endpoint, from
+ * the client it was issued to (authenticated by `TokenRequestService`; a public client sends its
+ * `client_id`). The refresh token must belong to that client and be exchangeable (unexpired, unrotated, its family not revoked); the token endpoint
  * then rotates it inside the request transaction (`TokenIssuerService.refresh`).
  *
  * Reuse detection (RFC 9700 §4.14): a rotated token presented again within the
@@ -36,7 +30,6 @@ export class RefreshTokenGrantType implements GrantTypeImplementation {
 
   constructor(
     protected authService: AuthService,
-    protected clientRepo: ClientRepository,
     protected accessTokenRepo: AccessTokenRepository,
   ) {}
 
@@ -45,23 +38,9 @@ export class RefreshTokenGrantType implements GrantTypeImplementation {
     messageAfter: 'Oauth2: refresh token grant is valid',
   })
   public async validate(
-    payload: Required<AccessTokenDto>,
+    payload: AccessTokenDto,
+    client: ClientEntity,
   ): Promise<GrantTypeResult> {
-    // Only active clients authenticate (findForIdAndSecret excludes revoked ones)
-    const client = await this.clientRepo.findForIdAndSecret(
-      payload.client_id as string,
-      payload.client_secret as string,
-    );
-    if (!client) {
-      throw new UnprocessableEntityException([
-        {
-          property: 'credentials',
-          constraints: { credentials: 'Client credentials are invalid' },
-          children: [],
-        },
-      ] satisfies ValidationError[]);
-    }
-
     const refreshToken = await this.findRefreshToken(
       payload.refresh_token as string,
     );

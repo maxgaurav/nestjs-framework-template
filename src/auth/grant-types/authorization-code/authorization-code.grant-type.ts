@@ -1,69 +1,67 @@
-import { GrantTypeImplementation } from '../grant-type-implementation.js';
-import { ClientEntity } from '../../../databases/entities/oauth/client.entity.js';
-import { UserEntity } from '../../../databases/entities/user.entity.js';
+import { Injectable, Scope } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import {
-  Injectable,
-  Scope,
-  UnprocessableEntityException,
-  ValidationError,
-} from '@nestjs/common';
+  GrantTypeImplementation,
+  GrantTypeResult,
+  GrantTypes,
+} from '../grant-type-implementation.js';
+import { ClientEntity } from '../../../databases/entities/oauth/client.entity.js';
 import { AccessTokenDto } from '../../dtos/access-token.dto.js';
 import { AuthorizationChallengeRepository } from '../../../repositories/authorization-challenge/authorization-challenge.repository.js';
 import { LoggingDecorator } from '../../../common/decorators/logging.decorator.js';
-import { ClientRepository } from '../../../repositories/client/client.repository.js';
+import { OAuthError } from '../../errors/oauth-error/oauth.error.js';
+import { pkceVerifierMatches } from '../../helpers/pkce/pkce.js';
 
+/** Client registrations that receive authorization codes */
+const CODE_CLIENTS = new Set<string>([
+  GrantTypes.PKCE,
+  GrantTypes.AuthorizationCode,
+]);
+
+/**
+ * RFC 6749 §4.1.3 `grant_type=authorization_code`, with PKCE (RFC 7636) when the authorization
+ * request sent a challenge, which it must for a public client. The client has already
+ * authenticated (`TokenRequestService`), so a code is only consumed by the client it belongs to
+ * or burned by a wrong attempt from an authenticated one.
+ */
 @Injectable({ scope: Scope.TRANSIENT })
 export class AuthorizationCodeGrantType implements GrantTypeImplementation {
-  constructor(
-    protected challengeRepo: AuthorizationChallengeRepository,
-    protected clientRepo: ClientRepository,
-  ) {}
+  constructor(protected challengeRepo: AuthorizationChallengeRepository) {}
 
-  /**
-   * Validates the payload for authorization code grant type with code provided
-   * @param payload
-   */
   @LoggingDecorator({
-    messageBefore:
-      'Oauth2: verifying code and client id for authorization code grant type',
-    messageAfter: 'Oauth2: Verification of authorization code grant successful',
+    messageBefore: 'Oauth2: redeeming an authorization code',
+    messageAfter: 'Oauth2: authorization code redeemed',
   })
   public async validate(
-    payload: Required<AccessTokenDto>,
-  ): Promise<{ client: ClientEntity; user: UserEntity }> {
-    // RFC 6749 §4.1.3: the client authenticates (active client, matching secret) before its
-    // code is redeemed; an unauthenticated attempt does not consume the code
-    const client = await this.clientRepo.findForIdAndSecret(
-      payload.client_id as string,
-      payload.client_secret as string,
-    );
-    const code = client
-      ? await this.challengeRepo.consumeCode(payload.code as string)
-      : null;
-    // Optional; when sent it must be the redirect URI the code was issued for
-    const redirectUri = payload.redirect_uri ?? payload.redirect_url;
-    // The code must have been issued to this client (which must still be active after the
-    // authorization step)
-    if (
-      !client ||
-      !code ||
-      code.client.id !== client.id ||
-      (redirectUri != null && code.redirect_uri !== redirectUri) ||
-      code.client.$.is_revoked
-    ) {
-      const errors: ValidationError[] = [
-        {
-          property: 'credentials',
-          constraints: {
-            credentials: 'Client credentials are invalid',
-          },
-          children: [],
-        },
-      ];
-
-      throw new UnprocessableEntityException(errors);
+    payload: AccessTokenDto,
+    client: ClientEntity,
+  ): Promise<GrantTypeResult> {
+    if (!CODE_CLIENTS.has(client.grant_type)) {
+      throw new OAuthError(
+        'unauthorized_client',
+        'The client is not registered for the authorization code flow',
+      );
     }
 
-    return { user: code.user.$, client: code.client.$ };
+    const code = isUUID(payload.code)
+      ? await this.challengeRepo.consumeCode(payload.code as string)
+      : null;
+    const verifier = payload.code_verifier;
+    const valid =
+      !!code &&
+      code.client.id === client.id &&
+      code.redirect_uri === payload.redirect_uri &&
+      (code.challenge === ''
+        ? // No challenge: nothing to verify, and a public client always sends one
+          verifier === null && client.secret !== null
+        : verifier !== null && pkceVerifierMatches(code.challenge, verifier));
+    if (!valid) {
+      throw new OAuthError(
+        'invalid_grant',
+        'The code is invalid, expired, used, or issued for another client, redirect URI or verifier',
+      );
+    }
+
+    return { user: code.user.$, client };
   }
 }

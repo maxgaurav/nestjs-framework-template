@@ -5,7 +5,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { basicE2eSetup, managedTransaction } from '../basic-e2e-setup.js';
 import { clientFactory, type TestClient } from '../factories/client.factory.js';
 import { userFactory } from '../factories/user.factory.js';
-import { GrantTypes } from '../../src/auth/grant-types/grant-type-implementation.js';
+import {
+  GrantTypes,
+  TokenGrantTypes,
+} from '../../src/auth/grant-types/grant-type-implementation.js';
 import { ClientEntity } from '../../src/databases/entities/oauth/client.entity.js';
 import { AuthorizationChallengeEntity } from '../../src/databases/entities/oauth/authorization-challenge.entity.js';
 import { HashEncryptService } from '../../src/auth/services/hash-encrypt/hash-encrypt.service.js';
@@ -35,7 +38,6 @@ describe('Authorization code flow (e2e)', () => {
     client: ClientEntity,
     email: string,
     extraQuery: Record<string, string> = {},
-    grantType: GrantTypes = GrantTypes.AuthorizationCode,
     transformToken: (token: string) => Promise<string> | string = (token) =>
       token,
   ) => {
@@ -44,9 +46,9 @@ describe('Authorization code flow (e2e)', () => {
     const loginPage = await browser
       .get('/oauth/authorization')
       .query({
-        grant_type: grantType,
+        response_type: 'code',
         client_id: client.id,
-        redirect_url: redirectUrl,
+        redirect_uri: redirectUrl,
         state: 'opaque-state-123',
         ...extraQuery,
       })
@@ -89,9 +91,8 @@ describe('Authorization code flow (e2e)', () => {
     client: ClientEntity,
     email: string,
     extraQuery: Record<string, string> = {},
-    grantType: GrantTypes = GrantTypes.AuthorizationCode,
   ) => {
-    const login = await loginResponse(client, email, extraQuery, grantType);
+    const login = await loginResponse(client, email, extraQuery);
     expect(login.status).toEqual(HttpStatus.FOUND);
     return new URL(login.headers['location'] as string);
   };
@@ -104,10 +105,10 @@ describe('Authorization code flow (e2e)', () => {
   ) =>
     request(app.getHttpServer())
       .post('/oauth/token')
-      .set('Accept', 'application/json')
       .send({
-        grant_type: GrantTypes.AuthorizationCode,
+        grant_type: TokenGrantTypes.AuthorizationCode,
         code,
+        redirect_uri: redirectUrl,
         client_id: client.id,
         client_secret: secret,
         ...extraBody,
@@ -135,7 +136,7 @@ describe('Authorization code flow (e2e)', () => {
         'code',
       )!;
 
-      const response = await exchange(client, code).expect(HttpStatus.CREATED);
+      const response = await exchange(client, code).expect(HttpStatus.OK);
       expect(response.body).toEqual(
         expect.objectContaining({
           type: 'Bearer',
@@ -153,9 +154,12 @@ describe('Authorization code flow (e2e)', () => {
       const code = (await loginForCode(client, user.email)).searchParams.get(
         'code',
       )!;
-      await exchange(client, code).expect(HttpStatus.CREATED);
+      await exchange(client, code).expect(HttpStatus.OK);
 
-      await exchange(client, code).expect(HttpStatus.UNPROCESSABLE_ENTITY);
+      expect(
+        (await exchange(client, code).expect(HttpStatus.BAD_REQUEST)).body
+          .error,
+      ).toEqual('invalid_grant');
     }));
 
   // Regression: only the client id was compared; the secret was never checked
@@ -167,9 +171,10 @@ describe('Authorization code flow (e2e)', () => {
         'code',
       )!;
 
-      await exchange(client, code, 'wrong-secret').expect(
-        HttpStatus.UNPROCESSABLE_ENTITY,
+      const response = await exchange(client, code, 'wrong-secret').expect(
+        HttpStatus.UNAUTHORIZED,
       );
+      expect(response.body.error).toEqual('invalid_client');
     }));
 
   it('rejects a code issued to another client', () =>
@@ -181,7 +186,7 @@ describe('Authorization code flow (e2e)', () => {
         'code',
       )!;
 
-      await exchange(other, code).expect(HttpStatus.UNPROCESSABLE_ENTITY);
+      await exchange(other, code).expect(HttpStatus.BAD_REQUEST);
     }));
 
   it('rejects an expired code, and burns it', () =>
@@ -198,7 +203,7 @@ describe('Authorization code flow (e2e)', () => {
       );
       em.clear();
 
-      await exchange(client, code).expect(HttpStatus.UNPROCESSABLE_ENTITY);
+      await exchange(client, code).expect(HttpStatus.BAD_REQUEST);
       em.clear();
       expect(await em.findOne(AuthorizationChallengeEntity, code)).toBeNull();
     }));
@@ -222,21 +227,20 @@ describe('Authorization code flow (e2e)', () => {
       expect(expiresAt).toBeLessThanOrEqual(after + 10 * 60 * 1000);
     }));
 
-  it.each(['redirect_uri', 'redirect_url'])(
-    'accepts the code with the same %s',
-    (field) =>
-      managedTransaction(app, async () => {
-        const client = await clientFactory(app, GrantTypes.AuthorizationCode);
-        const user = await userFactory(app, { password });
-        const code = (await loginForCode(client, user.email)).searchParams.get(
-          'code',
-        )!;
+  // RFC 6749 §4.1.3: required when the authorization request had one (ours always do)
+  it('requires the redirect_uri the code was issued for', () =>
+    managedTransaction(app, async () => {
+      const client = await clientFactory(app, GrantTypes.AuthorizationCode);
+      const user = await userFactory(app, { password });
+      const code = (await loginForCode(client, user.email)).searchParams.get(
+        'code',
+      )!;
 
-        await exchange(client, code, client.plainSecret, {
-          [field]: redirectUrl,
-        }).expect(HttpStatus.CREATED);
-      }),
-  );
+      const response = await exchange(client, code, client.plainSecret, {
+        redirect_uri: '',
+      }).expect(HttpStatus.BAD_REQUEST);
+      expect(response.body.error).toEqual('invalid_request');
+    }));
 
   it('rejects the code with a different redirect_uri', () =>
     managedTransaction(app, async () => {
@@ -251,7 +255,7 @@ describe('Authorization code flow (e2e)', () => {
 
       await exchange(client, code, client.plainSecret, {
         redirect_uri: otherUrl,
-      }).expect(HttpStatus.UNPROCESSABLE_ENTITY);
+      }).expect(HttpStatus.BAD_REQUEST);
     }));
 
   // Scopes are stored but unused (OAuth hardening decision 13): empty, and not in the response
@@ -263,7 +267,7 @@ describe('Authorization code flow (e2e)', () => {
         'code',
       )!;
 
-      const response = await exchange(client, code).expect(HttpStatus.CREATED);
+      const response = await exchange(client, code).expect(HttpStatus.OK);
 
       expect(client.scopes).toEqual([]);
       em.clear();
@@ -303,7 +307,6 @@ describe('Authorization code flow (e2e)', () => {
           client,
           user.email,
           {},
-          GrantTypes.AuthorizationCode,
           async (token) => {
             const plaintext = await hashEncrypt.decrypt(token);
             // Inside the state value, so the JSON stays valid: 'o' becomes 'n'
@@ -327,7 +330,6 @@ describe('Authorization code flow (e2e)', () => {
           client,
           user.email,
           {},
-          GrantTypes.AuthorizationCode,
           // The same request, encrypted as one that expired a second ago
           async (token) =>
             hashEncrypt.encrypt(await hashEncrypt.decrypt(token), {
@@ -342,79 +344,109 @@ describe('Authorization code flow (e2e)', () => {
   });
 
   describe('PKCE', () => {
-    const pkceCode = async (client?: ClientEntity): Promise<string> => {
-      client ??= await clientFactory(app, GrantTypes.PKCE);
+    const pkceQuery = {
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+    };
+    /** A code issued with the S256 challenge, by default to a public PKCE client */
+    const pkceCode = async (
+      client?: TestClient,
+    ): Promise<{ client: TestClient; code: string }> => {
+      client ??= await clientFactory(app, GrantTypes.PKCE, { isPublic: true });
       const user = await userFactory(app, { password });
-      const callback = await loginForCode(
-        client,
-        user.email,
-        { code_challenge: challenge, algorithm: 'sha256' },
-        GrantTypes.PKCE,
-      );
-      return callback.searchParams.get('code')!;
+      const callback = await loginForCode(client, user.email, pkceQuery);
+      return { client, code: callback.searchParams.get('code')! };
     };
 
     const pkceExchange = (
+      client: TestClient,
       code: string,
       codeVerifier: string,
-      extraBody: Record<string, string> = {},
     ) =>
       request(app.getHttpServer())
         .post('/oauth/token')
-        .set('Accept', 'application/json')
+        .type('form')
         .send({
-          grant_type: GrantTypes.PKCE,
+          grant_type: TokenGrantTypes.AuthorizationCode,
           code,
+          redirect_uri: redirectUrl,
           code_verifier: codeVerifier,
-          ...extraBody,
+          client_id: client.id,
+          ...(client.plainSecret ? { client_secret: client.plainSecret } : {}),
         });
 
     // Regression: the challenge's user/client associations were wiped after load
     it('exchanges the code with the matching verifier', () =>
       managedTransaction(app, async () => {
-        const response = await pkceExchange(await pkceCode(), verifier).expect(
-          HttpStatus.CREATED,
+        const { client, code } = await pkceCode();
+        const response = await pkceExchange(client, code, verifier).expect(
+          HttpStatus.OK,
         );
         expect(response.body.access_token).toEqual(expect.any(String));
       }));
 
     it('rejects a wrong verifier', () =>
       managedTransaction(app, async () => {
-        await pkceExchange(
-          await pkceCode(),
+        const { client, code } = await pkceCode();
+        const response = await pkceExchange(
+          client,
+          code,
           randomBytes(32).toString('base64url'),
-        ).expect(HttpStatus.UNPROCESSABLE_ENTITY);
+        ).expect(HttpStatus.BAD_REQUEST);
+        expect(response.body.error).toEqual('invalid_grant');
+      }));
+
+    it('rejects the code without a verifier', () =>
+      managedTransaction(app, async () => {
+        const { client, code } = await pkceCode();
+        const response = await request(app.getHttpServer())
+          .post('/oauth/token')
+          .send({
+            grant_type: TokenGrantTypes.AuthorizationCode,
+            code,
+            redirect_uri: redirectUrl,
+            client_id: client.id,
+          })
+          .expect(HttpStatus.BAD_REQUEST);
+        expect(response.body.error).toEqual('invalid_grant');
       }));
 
     it('rejects a code that was already used', () =>
       managedTransaction(app, async () => {
-        const code = await pkceCode();
-        await pkceExchange(code, verifier).expect(HttpStatus.CREATED);
+        const { client, code } = await pkceCode();
+        await pkceExchange(client, code, verifier).expect(HttpStatus.OK);
 
-        await pkceExchange(code, verifier).expect(
-          HttpStatus.UNPROCESSABLE_ENTITY,
+        await pkceExchange(client, code, verifier).expect(
+          HttpStatus.BAD_REQUEST,
         );
       }));
 
-    it('works for a public client and accepts its own client_id', () =>
+    it('makes a confidential PKCE client authenticate too', () =>
       managedTransaction(app, async () => {
-        const client = await clientFactory(app, GrantTypes.PKCE, {
-          isPublic: true,
-        });
-        expect(client.secret).toBeNull();
+        const { client, code } = await pkceCode(
+          await clientFactory(app, GrantTypes.PKCE),
+        );
+        expect(client.plainSecret).toEqual(expect.any(String));
 
-        await pkceExchange(await pkceCode(client), verifier, {
-          client_id: client.id,
-        }).expect(HttpStatus.CREATED);
+        const response = await pkceExchange(
+          Object.assign(client, { plainSecret: null }),
+          code,
+          verifier,
+        ).expect(HttpStatus.UNAUTHORIZED);
+        expect(response.body.error).toEqual('invalid_client');
       }));
 
     it("rejects the code with another client's client_id", () =>
       managedTransaction(app, async () => {
-        const other = await clientFactory(app, GrantTypes.PKCE);
+        const { code } = await pkceCode();
+        const other = await clientFactory(app, GrantTypes.PKCE, {
+          isPublic: true,
+        });
 
-        await pkceExchange(await pkceCode(), verifier, {
-          client_id: other.id,
-        }).expect(HttpStatus.UNPROCESSABLE_ENTITY);
+        const response = await pkceExchange(other, code, verifier).expect(
+          HttpStatus.BAD_REQUEST,
+        );
+        expect(response.body.error).toEqual('invalid_grant');
       }));
   });
 
@@ -424,9 +456,9 @@ describe('Authorization code flow (e2e)', () => {
       request(app.getHttpServer())
         .get('/oauth/authorization')
         .query({
-          grant_type: client.grant_type,
+          response_type: 'code',
           client_id: client.id,
-          redirect_url: redirectUrl,
+          redirect_uri: redirectUrl,
           state: 'state',
           ...query,
         })
@@ -447,7 +479,7 @@ describe('Authorization code flow (e2e)', () => {
         const user = await userFactory(app, { password });
 
         const callback = await loginForCode(client, user.email, {
-          redirect_url: second,
+          redirect_uri: second,
         });
 
         expect(callback.protocol).toEqual('com.example.app:');
@@ -463,7 +495,7 @@ describe('Authorization code flow (e2e)', () => {
     ])('refuses %s, which differs from the registered URI', (url) =>
       managedTransaction(app, async () => {
         const client = await clientFactory(app, GrantTypes.AuthorizationCode);
-        expectRefused(await authorize(client, { redirect_url: url }));
+        expectRefused(await authorize(client, { redirect_uri: url }));
       }),
     );
 
@@ -473,18 +505,6 @@ describe('Authorization code flow (e2e)', () => {
           redirectUris: [],
         });
         expectRefused(await authorize(client, {}));
-      }));
-
-    it("refuses a grant_type that is not the client's", () =>
-      managedTransaction(app, async () => {
-        const client = await clientFactory(app, GrantTypes.AuthorizationCode);
-        expectRefused(
-          await authorize(client, {
-            grant_type: GrantTypes.PKCE,
-            code_challenge: challenge,
-            algorithm: 'sha256',
-          }),
-        );
       }));
 
     const attackerUrl = 'https://attacker.example/callback';
@@ -500,13 +520,13 @@ describe('Authorization code flow (e2e)', () => {
         const response = await request(app.getHttpServer())
           .get('/oauth/authorization')
           .query({
-            grant_type: GrantTypes.PKCE,
+            response_type: 'code',
             client_id: client.id,
-            redirect_url: attackerUrl,
+            redirect_uri: attackerUrl,
             code_challenge: createHash('sha256')
               .update(attackerVerifier)
               .digest('base64url'),
-            algorithm: 'sha256',
+            code_challenge_method: 'S256',
             state: 'attacker-state',
           })
           .set('Accept', 'text/html');

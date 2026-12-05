@@ -4,6 +4,7 @@ import type {
   RateLimit,
   RateLimitConfig,
 } from '../../environment/environment-types.interface.js';
+import { clientCredentials } from '../helpers/client-credentials/client-credentials.js';
 
 /**
  * Named throttlers for the sign-in endpoints. A route guarded by ThrottlerGuard runs every
@@ -31,6 +32,7 @@ export const LOGIN_ONLY = {
 interface ThrottledRequest {
   ip?: string;
   body?: Record<string, unknown> | null;
+  headers?: { authorization?: string };
 }
 
 const ipTracker = (req: ThrottledRequest) => `ip:${req.ip ?? 'unknown'}`;
@@ -44,6 +46,22 @@ const bodyTracker =
       ? `${field}:${normalise(value.trim())}`
       : ipTracker(req);
   };
+
+/** The token request's client, from HTTP Basic or the body, or the IP without one */
+const clientTracker = (req: ThrottledRequest) => {
+  try {
+    const { clientId } = clientCredentials(
+      req.headers?.authorization,
+      req.body ?? {},
+    );
+    if (clientId !== null && clientId.trim() !== '') {
+      return `client_id:${clientId.trim()}`;
+    }
+  } catch {
+    // Malformed credentials: refused by the endpoint, counted per IP here
+  }
+  return ipTracker(req);
+};
 
 const throttler = (
   name: SignInThrottlers,
@@ -65,7 +83,7 @@ export const signInThrottlerOptions = (
       throttler(
         SignInThrottlers.TokenPerClient,
         limits.tokenPerClient,
-        bodyTracker('client_id'),
+        clientTracker,
       ),
       throttler(SignInThrottlers.LoginPerIp, limits.loginPerIp, ipTracker),
       throttler(
