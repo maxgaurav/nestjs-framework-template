@@ -80,7 +80,7 @@ this table:
 | 3  | 10 | [Cryptography upgrade: RSA 4096 / RS512, argon2id, AES-GCM](./10-cryptography-upgrade.md) | 02a | ✅ |
 | 4  | 03 | [Structure clean-up: remove Passport, one completion path](./03-structure-cleanup.md) | 02a | ✅ |
 | 5  | –  | **MikroORM migration** ([`migrate-mikro-orm/`](../migrate-mikro-orm/README.md), phases 01–10) | 03 | ✅ |
-| 6  | 02b | [Per-client token lifetimes, refresh-token reuse detection](./02b-refresh-and-lifetimes.md) | MikroORM | ⬜✅ |
+| 6  | 02b | [Per-client token lifetimes, refresh-token reuse detection](./02b-refresh-and-lifetimes.md) | MikroORM | ✅ |
 | 7  | 04 | [Standard parameter names (standard only; see Outcome)](./04-standard-wire-format.md) | 02b | ✅ |
 | 8  | 05 | [Cookie mode for SPAs, one session per SPA](./05-cookie-mode-spa.md) | 04 | ✅ |
 | 8  | 06 | [MFA and passkeys on the authorization page](./06-mfa-and-passkeys.md) | MikroORM, 03 | ✅ |
