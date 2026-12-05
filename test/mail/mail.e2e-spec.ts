@@ -3,7 +3,7 @@ import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { basicE2eSetup } from '../basic-e2e-setup.js';
 import { MailService } from '../../src/mail/services/mail/mail.service.js';
-import { WelcomeMail } from '../../src/mail/mailables/welcome/welcome.mail.js';
+import { WelcomeMail } from '../../src/mail/mailables/welcome.mail.js';
 import { SystemConfig } from '../../src/environment/environment-types.interface.js';
 
 describe('Mail (e2e)', () => {
