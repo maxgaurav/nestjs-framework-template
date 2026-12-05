@@ -422,5 +422,23 @@ describe('OAuth client CLI (e2e)', () => {
         await update.updateClient(created.client.id, { requireMfa: false });
         expect((await reload(created.client)).require_mfa).toBe(false);
       }));
+
+    it('turns allow_silent_login on and off, off by default', () =>
+      managedTransaction(app, async () => {
+        const created = await generate.generateClient('App', GrantTypes.PKCE, {
+          redirectUris: ['https://app.example.com/callback'],
+          isPublic: true,
+        });
+        expect((await reload(created.client)).allow_silent_login).toBe(false);
+
+        await update.updateClient(created.client.id, {
+          allowSilentLogin: true,
+        });
+        expect((await reload(created.client)).allow_silent_login).toBe(true);
+        await update.updateClient(created.client.id, {
+          allowSilentLogin: false,
+        });
+        expect((await reload(created.client)).allow_silent_login).toBe(false);
+      }));
   });
 });

@@ -32,6 +32,10 @@ export class AuthorizationDto {
   @Allow()
   public code_challenge_method?: unknown;
 
+  /** `login` shows the login form even to a signed-in browser (silent login off for this request) */
+  @Allow()
+  public prompt?: unknown;
+
   /** Opaque client value, returned unchanged with the code or the error */
   @Allow()
   public state?: unknown;

@@ -1,6 +1,6 @@
 # 07 — Google SSO, magic link, silent login
 
-**Status: SSO parked (2026-12-05, user decision); magic link and silent login built separately** (see Outcome). Runs **after** the MikroORM migration (README, order).
+**Status: SSO parked (2026-12-05, user decision); magic link and silent login done** (see Outcome). Runs **after** the MikroORM migration (README, order).
 
 Goal: "Continue with Google" (and other OpenID Connect providers) and "Email me a sign-in link" on
 the authorization page, plus skipping the login form for clients that allow it when the user is
@@ -29,12 +29,12 @@ already signed in. Every method ends in the MFA step (phase 06) and
 - [ ] **Google on the authorization page:** button → start (the authorization request is already in
       the session from phase 03) → provider → callback `GET /oauth/authorization/sso/:provider/callback`
       → resolve the user → MFA step → completion → redirect to the client.
-- [ ] **Magic link:** `POST /oauth/authorization/magic-link` (email) → Mailable
+- [x] **Magic link:** `POST /oauth/authorization/magic-link` (email) → Mailable
       `src/mail/mailables/magic-link/magic-link.mail.ts` → link to
       `GET /oauth/authorization/magic-link/:token` → resolve the user → MFA step → completion.
       Single use, 15-minute expiry, bound to the browser that asked (a cookie), same answer whether
       the email exists or not, rate limited.
-- [ ] **Silent login:** `oauth_clients.allow_silent_login boolean NOT NULL DEFAULT false`; when it is
+- [x] **Silent login:** `oauth_clients.allow_silent_login boolean NOT NULL DEFAULT false`; when it is
       on and the web session already holds a signed-in user (and MFA when required), `GET
       /oauth/authorization` issues the code without showing the form. Off for admin. Support
       `prompt=login` to force the form.
@@ -47,10 +47,10 @@ already signed in. Every method ends in the MFA step (phase 06) and
 - [ ] OIDC sign-in against a fake provider (a test-only module serving discovery, token and JWKS)
       completes the flow and creates the identity link.
 - [ ] An unverified provider email never links to an existing account.
-- [ ] Magic link: works once, expires, refuses another browser, same response for unknown emails.
-- [ ] Silent login: on for `app`, off for `admin` (the admin form is shown even when signed in);
+- [x] Magic link: works once, expires, refuses another browser, same response for unknown emails.
+- [x] Silent login: on for `app`, off for `admin` (the admin form is shown even when signed in);
       `prompt=login` forces the form.
-- [ ] MFA users get the MFA step after SSO and magic link.
+- [ ] MFA users get the MFA step after SSO and magic link. (Magic link: done; SSO: parked.)
 
 ## Check
 
@@ -96,3 +96,53 @@ verified ID token). Magic link: our own, as recommended (a table, a Mailable, a 
 **Decision (2026-12-05): SSO is parked.** Asked to confirm the OIDC choice and the rule for unknown
 verified emails, the user answered "for now park SSO". Not built: the OIDC sign-in, `user_identities`
 and identity linking. The comparison above stays for when it resumes.
+
+### Magic link and silent login (2026-12-05)
+
+Built after the SSO decision, as a commit of their own (it can be dropped if all of 07 was meant
+to wait). Under the new-project rule: `mapSessionWithUser` and the code outcome changed shape
+outright.
+
+- **Magic link** (our own, as recommended): `magic_links` (uuid id, SHA-512 `token_hash`, user,
+  `created_at`, `expires_at`; one migration), `MagicLinkRepository`,
+  `AuthorizationMagicLinkService`, `AuthorizationMagicLinkController`.
+  - "Email me a sign-in link" is a second button on the login form (`formaction`), so it reuses
+    the email field. `POST /oauth/authorization/magic-link` → "check your email" page
+    (`GET /oauth/authorization/magic-link`) → the mailed `GET /oauth/authorization/magic-link/:token`
+    → `signedIn` (MFA step, then the code).
+  - **Bound to the browser** by the session, not a separate cookie: the link's id is kept in
+    `session.authorizationMagicLink`, the token is only in the email. Another browser, or a mail
+    scanner, has no id: refused, and the link stays usable. Using it is a read then a
+    `nativeDelete` whose count decides, so two clicks cannot both win. 15 minutes; expired rows
+    are dropped on the next request.
+  - **Same answer for unknown emails:** the session gets a random id that names no row, the page
+    is the same, and the mail is sent from an after-commit listener (`MagicLinkRequestedListener`,
+    event `auth.magic-link.requested`) that the request does not wait for, so timing does not
+    tell either. What remains is one indexed insert for known emails.
+  - Rate limited with the `login-per-ip` / `login-per-email` throttlers (`email` field).
+- **Silent login:** `oauth_clients.allow_silent_login` (default false; one migration),
+  `oauth:generate-client --allow-silent-login`, `oauth:client:update --allow-silent-login on|off`.
+  `AuthorizationSignInService.silentSignIn` runs on `GET /oauth/authorization` after the request
+  checks: a browser signed in to the authorization server goes through `signedIn` with the
+  second factor it had, so a sign-in without one still gets the MFA step when needed. The page
+  uses `@Render`, so it ends in a redirect by throwing `SilentSignInError` for
+  `SilentSignInFilter`. `prompt=login` shows the form (`prompt` is otherwise ignored: no OIDC
+  `prompt=none` errors).
+  - The web session records `secondFactor` (`session.auth`, typed in `SessionData` now); the code
+    outcome carries it (`true` after the MFA step and a user-verified passkey).
+- **Fixed: session fixation in the web sign-in.** `mapSessionWithUser` wrote `session.auth` on the
+  session object from before `regenerate`, then saved that object: the browser got a new,
+  empty session (never signed in), and the old id was written back to the store **signed in**.
+  It now takes the request and writes on the regenerated session. No test read the web session
+  after a sign-in (`WebGuard` reads it), which is why it went unnoticed. The
+  e2e test "signs in the new session id only" fails on the old code (checked); the unit spec
+  of `mapSessionWithUser` was rewritten for the new signature and the corrected behaviour.
+- **Tests:** `test/auth/magic-link-and-silent-login.e2e-spec.ts` (10): the link works once and
+  only in the asking browser (another browser refused without using it up), expiry, the same
+  page and no mail for an unknown email, refused without the authorization page, the MFA step
+  after a link; silent login on for an allowing client and off for one that does not (admin),
+  `prompt=login`, the MFA step for a `require_mfa` client after a password-only sign-in, and
+  the session fixation regression. The CLI flag in `oauth-client.e2e-spec.ts`.
+- **Checks:** build, typecheck, lint, unit (411), e2e (183); `migration:check` clean; both
+  migrations rolled back and run again on the dev database.
+- **Not done:** the SSO items above (parked); a manual check in a real browser.

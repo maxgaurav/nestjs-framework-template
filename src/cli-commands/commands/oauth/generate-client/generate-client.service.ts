@@ -75,6 +75,7 @@ export class GenerateClientService {
         cookieSlug: client.cookie_slug,
         allowedOrigins: client.allowed_origins,
         requireMfa: client.require_mfa,
+        allowSilentLogin: client.allow_silent_login,
       },
       'Client',
     );

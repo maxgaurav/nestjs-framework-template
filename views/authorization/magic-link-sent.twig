@@ -1,0 +1,13 @@
+{% extends './authorization-layout.twig' %}
+{% block appTitle %}
+  Check your email
+{% endblock %}
+{% block headerMessage %}
+  Check your email
+{% endblock %}
+{% block authorizationContent %}
+  <div class="magic-link-sent">
+    <p>If <strong data-email>{{ email|e }}</strong> has an account, we sent it a sign-in link.</p>
+    <p>Open the link in this browser within 15 minutes. It works once.</p>
+  </div>
+{% endblock %}

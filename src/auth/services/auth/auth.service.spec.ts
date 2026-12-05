@@ -151,65 +151,47 @@ describe('AuthService', () => {
     expect(findByIdOrFailSpy).toHaveBeenCalledWith(user.id);
   });
 
-  it('should map user to session', async () => {
-    const session = {
-      save: (value: any) => value,
-      regenerate: (value: any) => value,
-    } as any;
-
-    const regenerateSpy = vi
-      .spyOn(session, 'regenerate')
-      .mockImplementation((callback: any) => {
+  /** A request whose `regenerate` swaps in a new session object, as express-session does */
+  const fakeRequest = (saveError?: unknown) => {
+    const saved: object[] = [];
+    const makeSession = (id: string): any => ({
+      id,
+      regenerate(callback: (err?: unknown) => void) {
+        request.session = makeSession('new');
         callback();
-      });
+      },
+      save(this: object, callback: (err?: unknown) => void) {
+        saved.push(this);
+        callback(saveError);
+      },
+    });
+    const request: any = { session: makeSession('old') };
+    request.session.auth = { isAuth: false, userId: null };
+    return { request, saved };
+  };
 
-    const saveSpy = vi
-      .spyOn(session, 'save')
-      .mockImplementation((callback: any) => {
-        callback();
-      });
-
+  it('signs the user in on the regenerated session, never the old one', async () => {
+    const { request, saved } = fakeRequest();
+    const oldSession = request.session;
     const user: UserEntity = { id: 1 } as any;
-    await service.mapSessionWithUser(session, user);
-    expect(session).toEqual(
-      expect.objectContaining({
-        auth: { isAuth: true, userId: user.id },
-      }),
-    );
-    expect(regenerateSpy).toHaveBeenCalled();
-    expect(saveSpy).toHaveBeenCalled();
+
+    await service.mapSessionWithUser(request, user, { secondFactor: true });
+
+    expect(request.session.id).toBe('new');
+    expect(request.session.auth).toEqual({
+      isAuth: true,
+      userId: user.id,
+      secondFactor: true,
+    });
+    expect(saved).toEqual([request.session]);
+    expect(oldSession.auth).toEqual({ isAuth: false, userId: null });
   });
 
-  it('should throw error when mapping of user to session fails to be saved', async () => {
-    const session = {
-      save: (value: any) => value,
-      regenerate: (value: any) => value,
-    } as any;
-
-    const saveSpy = vi
-      .spyOn(session, 'save')
-      .mockImplementation((callback: any) => {
-        callback('errorPassed');
-      });
-
-    const regenerateSpy = vi
-      .spyOn(session, 'regenerate')
-      .mockImplementation((callback: any) => {
-        callback();
-      });
-
-    const user: UserEntity = { id: 1 } as any;
-    let errorThrown = false;
-    try {
-      await service.mapSessionWithUser(session, user);
-    } catch (err) {
-      if (err === 'errorPassed') {
-        errorThrown = true;
-      }
-    }
-    expect(saveSpy).toHaveBeenCalled();
-    expect(errorThrown).toEqual(true);
-    expect(regenerateSpy).toHaveBeenCalled();
+  it('rejects when the regenerated session cannot be saved', async () => {
+    const { request } = fakeRequest('errorPassed');
+    await expect(
+      service.mapSessionWithUser(request, { id: 1 } as any),
+    ).rejects.toBe('errorPassed');
   });
 
   it('returns the user of an active access token', async () => {

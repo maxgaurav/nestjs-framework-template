@@ -22,8 +22,9 @@ export class MapUserToSessionInterceptor implements NestInterceptor {
           outcome.kind === 'code'
             ? from(
                 this.auth.mapSessionWithUser(
-                  context.switchToHttp().getRequest<Request>().session,
+                  context.switchToHttp().getRequest<Request>(),
                   outcome.user,
+                  { secondFactor: outcome.secondFactor },
                 ),
               ).pipe(map(() => outcome))
             : of(outcome),

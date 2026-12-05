@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import type { Request } from 'express';
 import { UserRepository } from '../../../repositories/user/user.repository.js';
 import { UserEntity } from '../../../databases/entities/user.entity.js';
 import { HashEncryptService } from '../hash-encrypt/hash-encrypt.service.js';
-import { Session } from 'express-session';
 import { JwtService } from '@nestjs/jwt';
 import { AccessTokenRepository } from '../../../repositories/access-token/access-token.repository.js';
 import { RefreshTokenRepository } from '../../../repositories/refresh-token/refresh-token.repository.js';
@@ -66,28 +66,24 @@ export class AuthService {
   }
 
   /**
-   * Map user to session to setup authenticated state
-   * @param session
-   * @param user
+   * Signs the user in to the web session under a new session id (no session fixation). The data
+   * goes on the session `regenerate` creates: the old object still names the destroyed id, and
+   * saving it would bring that id back, signed in.
+   * @param secondFactor the sign-in passed a second factor (read by silent login)
    */
   public mapSessionWithUser(
-    session: Session & {
-      auth?: { isAuth: boolean; userId: number | null };
-    },
+    request: Request,
     user: UserEntity,
+    { secondFactor = false }: { secondFactor?: boolean } = {},
   ): Promise<boolean> {
-    session.auth = {
-      isAuth: true,
-      userId: user.id,
-    };
     return new Promise((res, rej) => {
-      session.regenerate((err: Error) => {
+      request.session.regenerate((err?: Error) => {
         if (err) {
           rej(err);
           return;
         }
-
-        session.save((err: Error) => {
+        request.session.auth = { isAuth: true, userId: user.id, secondFactor };
+        request.session.save((err?: Error) => {
           if (err) {
             rej(err);
             return;

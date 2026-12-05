@@ -13,6 +13,7 @@ interface GenerateClientOptions {
   cookieSlug?: string;
   origin?: string[];
   requireMfa?: boolean;
+  allowSilentLogin?: boolean;
   /** Validated `seconds|none`: nest-commander turns a parser's null into "" */
   accessTtl?: string;
   refreshTtl?: string;
@@ -52,6 +53,7 @@ export class GenerateClientCommand extends CommandRunner {
       cookieSlug: options.cookieSlug ?? null,
       allowedOrigins: options.origin ?? [],
       requireMfa: options.requireMfa ?? false,
+      allowSilentLogin: options.allowSilentLogin ?? false,
       ...(options.accessTtl === undefined
         ? {}
         : { accessTtl: parseTokenTtl(options.accessTtl) }),
@@ -114,6 +116,15 @@ export class GenerateClientCommand extends CommandRunner {
       'Users must pass a second factor (authenticator or user-verified passkey) to sign in',
   })
   parseRequireMfa(): boolean {
+    return true;
+  }
+
+  @Option({
+    flags: '--allow-silent-login',
+    description:
+      'A browser already signed in to the authorization server gets the code without the login form (prompt=login still shows it)',
+  })
+  parseAllowSilentLogin(): boolean {
     return true;
   }
 

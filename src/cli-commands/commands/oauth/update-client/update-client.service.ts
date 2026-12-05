@@ -46,6 +46,7 @@ export class UpdateClientService {
       changes.tokenDelivery,
       changes.cookieSlug,
       changes.requireMfa,
+      changes.allowSilentLogin,
     ];
     if (
       !rotateSecret &&
@@ -53,7 +54,7 @@ export class UpdateClientService {
       values.every((value) => value === undefined)
     ) {
       throw new Error(
-        'Nothing to change: pass --add-redirect-uri, --remove-redirect-uri, --add-scope, --remove-scope, --add-origin, --remove-origin, --token-delivery, --cookie-slug, --require-mfa, --access-ttl, --refresh-ttl or --rotate-secret',
+        'Nothing to change: pass --add-redirect-uri, --remove-redirect-uri, --add-scope, --remove-scope, --add-origin, --remove-origin, --token-delivery, --cookie-slug, --require-mfa, --allow-silent-login, --access-ttl, --refresh-ttl or --rotate-secret',
       );
     }
     // Only added values are checked: removing a value that no longer passes must stay possible
@@ -124,6 +125,7 @@ export class UpdateClientService {
         cookieSlug: updated.cookie_slug,
         allowedOrigins: updated.allowed_origins,
         requireMfa: updated.require_mfa,
+        allowSilentLogin: updated.allow_silent_login,
       },
       'Client',
     );

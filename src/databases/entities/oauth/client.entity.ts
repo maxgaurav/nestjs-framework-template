@@ -40,6 +40,13 @@ export class ClientEntity extends TimestampedEntity {
   @Property({ type: 'boolean', default: false })
   require_mfa: Opt<boolean> = false;
 
+  /**
+   * A browser already signed in to the authorization server gets the code without the login form
+   * (unless the request says `prompt=login`)
+   */
+  @Property({ type: 'boolean', default: false })
+  allow_silent_login: Opt<boolean> = false;
+
   @Property({ type: 'string' })
   grant_type!: GrantTypes;
 

@@ -88,7 +88,9 @@ export class AuthorizationMfaService {
 
   private async issue(session: AuthorizationSession, pending: PendingMfa) {
     const user = await this.userRepo.findOrFail(pending.userId);
-    return this.signIn.issueCode(user, pending.authorization, session);
+    return this.signIn.issueCode(user, pending.authorization, session, {
+      secondFactor: true,
+    });
   }
 
   /** Set: PendingMfaGuard ran */
