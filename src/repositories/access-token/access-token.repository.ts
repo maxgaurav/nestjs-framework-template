@@ -51,6 +51,15 @@ export class AccessTokenRepository extends BaseRepository<AccessTokenEntity> {
     });
   }
 
+  /** Revokes every access token of a user (signing out everywhere); native, like revokeFamily */
+  public revokeAllForUser(userId: number): Promise<number> {
+    return this.em.nativeUpdate(
+      AccessTokenEntity,
+      { user: userId, revoked_at: null },
+      { revoked_at: new Date() },
+    );
+  }
+
   /**
    * Revokes every access token of a family at once, and with them their refresh tokens (a refresh
    * token is refused once its access token is revoked). A native write: it does not wait for a

@@ -30,6 +30,9 @@ import { SessionMapPreviousUrlInterceptor } from './session-manager/interceptors
 import { RedirectFromLoginFilter } from './session-manager/filters/redirect-to-login/redirect-to-login.filter.js';
 import { SetupIntendInterceptor } from './session-manager/interceptors/setup-intend/setup-intend.interceptor.js';
 import { registerApplicationContext } from './common/application-context.js';
+import { TransactionProviderService } from './transaction-manager/services/transaction-provider/transaction-provider.service.js';
+import { ClientRepository } from './repositories/client/client.repository.js';
+import { corsOrigins } from './auth/helpers/cors-origins/cors-origins.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -40,9 +43,18 @@ async function bootstrap() {
   registerApplicationContext(app);
 
   const config = app.get(ConfigService);
+  // Cookie clients (SPAs) send credentials from their registered origins; boot has no request
+  // context, so the lookup gets its own
+  const cookieClientOrigins = await app
+    .get(TransactionProviderService)
+    .createManaged(() => app.get(ClientRepository).cookieClientOrigins());
   app.enableCors({
     exposedHeaders: ['request-id', 'date', 'content-type', 'content-length'],
-    origin: config.getOrThrow<CorsConfig>('cors').origins,
+    origin: corsOrigins(
+      config.getOrThrow<CorsConfig>('cors').origins,
+      cookieClientOrigins,
+    ),
+    credentials: true,
   });
   app.use(
     helmet({

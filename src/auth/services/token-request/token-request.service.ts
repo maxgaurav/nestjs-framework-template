@@ -1,4 +1,11 @@
-import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { TokenDelivery } from '../../helpers/token-delivery/token-delivery.js';
+import { TokenCookiesService } from '../token-cookies/token-cookies.service.js';
+import type { ClientEntity } from '../../../databases/entities/oauth/client.entity.js';
 import type { Request } from 'express';
 import { ModuleRef } from '@nestjs/core';
 import { plainToInstance } from 'class-transformer';
@@ -44,6 +51,7 @@ export class TokenRequestService {
   constructor(
     protected readonly moduleRef: ModuleRef,
     protected readonly clientRepo: ClientRepository,
+    protected readonly tokenCookies: TokenCookiesService,
   ) {}
 
   @LoggingDecorator({
@@ -68,23 +76,12 @@ export class TokenRequestService {
     }
 
     const credentials = clientCredentials(request.headers.authorization, body);
-    const payload = plainToInstance(AccessTokenDto, {
-      ...body,
-      client_id: credentials.clientId,
-      client_secret: credentials.clientSecret,
-    });
-    const [problem] = await validate(payload);
-    if (problem) {
-      throw new OAuthError(
-        'invalid_request',
-        Object.values(problem.constraints ?? {})[0] ??
-          `${problem.property} is invalid`,
-      );
+    if (credentials.clientId === null) {
+      throw new OAuthError('invalid_request', 'client_id is required');
     }
-
     const client = await this.clientRepo.findForAuthentication(
-      payload.client_id as string,
-      payload.client_secret,
+      credentials.clientId,
+      credentials.clientSecret,
     );
     if (!client) {
       throw new OAuthError(
@@ -94,8 +91,40 @@ export class TokenRequestService {
       );
     }
 
+    const payload = plainToInstance(AccessTokenDto, {
+      ...body,
+      client_id: credentials.clientId,
+      client_secret: credentials.clientSecret,
+    });
+    if (client.token_delivery === TokenDelivery.Cookie) {
+      this.assertCookieClientOrigin(request, client);
+      // The SPA cannot read its refresh token: it travels in the cookie
+      payload.refresh_token ??= this.tokenCookies.refreshToken(request, client);
+    }
+    const [problem] = await validate(payload);
+    if (problem) {
+      throw new OAuthError(
+        'invalid_request',
+        Object.values(problem.constraints ?? {})[0] ??
+          `${problem.property} is invalid`,
+      );
+    }
+
     const grant = await this.moduleRef.resolve(StandardGrants[grantType]);
     return grant.validate(payload, client);
+  }
+
+  /**
+   * A cookie client's token requests come from one of its own origins: the browser sends
+   * `Origin` on every cross-origin fetch, and nothing else may use its cookies
+   */
+  protected assertCookieClientOrigin(request: Request, client: ClientEntity) {
+    const origin = request.headers.origin;
+    if (!origin || !client.allowed_origins.includes(origin)) {
+      throw new ForbiddenException(
+        'This client only accepts token requests from its registered origins',
+      );
+    }
   }
 
   /** @deprecated The `password` grant, answered as before: 422 validation errors */

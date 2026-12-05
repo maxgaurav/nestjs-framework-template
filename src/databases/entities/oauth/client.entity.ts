@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Opt } from '@mikro-orm/core';
+import { OptionalProps, type Opt } from '@mikro-orm/core';
 import {
   Entity,
   Filter,
@@ -8,6 +8,7 @@ import {
 } from '@mikro-orm/decorators/legacy';
 import { TimestampedEntity } from '../timestamped.entity.js';
 import { GrantTypes } from '../../../auth/grant-types/grant-type-implementation.js';
+import { TokenDelivery } from '../../../auth/helpers/token-delivery/token-delivery.js';
 import { DEFAULT_TOKEN_TTL_SECONDS } from '../../../auth/helpers/token-lifetime/token-lifetime.js';
 
 /**
@@ -18,6 +19,9 @@ import { DEFAULT_TOKEN_TTL_SECONDS } from '../../../auth/helpers/token-lifetime/
 @Filter({ name: 'active', cond: { is_revoked: false } })
 @Entity({ tableName: 'oauth_clients' })
 export class ClientEntity extends TimestampedEntity {
+  // Defaulted, like the `Opt<…>` properties; an enum stays comparable without the Opt brand
+  [OptionalProps]?: 'token_delivery';
+
   // Generated here, so the id is known before the scope flushes; the column keeps its DB default
   @PrimaryKey({ type: 'uuid', defaultRaw: 'uuid_generate_v4()' })
   id: Opt<string> = randomUUID();
@@ -62,4 +66,21 @@ export class ClientEntity extends TimestampedEntity {
   /** Not used yet (OAuth hardening decision 13) */
   @Property({ type: 'text[]', defaultRaw: `'{}'` })
   scopes: Opt<string[]> = [];
+
+  /** Where tokens go: the response body, or HttpOnly cookies (SPAs on our subdomains) */
+  @Property({ type: 'string', length: 10, default: TokenDelivery.Body })
+  token_delivery: TokenDelivery = TokenDelivery.Body;
+
+  /** Names a cookie client's cookies (`__Host-at-<slug>`, `__Secure-rt-<slug>`) */
+  @Property({
+    type: 'string',
+    length: 20,
+    nullable: true,
+    unique: 'oauth_clients_cookie_slug_unique',
+  })
+  cookie_slug: string | null = null;
+
+  /** The origins a cookie client's requests may come from (exact `scheme://host[:port]`) */
+  @Property({ type: 'text[]', defaultRaw: `'{}'` })
+  allowed_origins: Opt<string[]> = [];
 }

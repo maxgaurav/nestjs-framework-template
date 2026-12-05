@@ -7,6 +7,7 @@ import { GrantTypes } from '../../auth/grant-types/grant-type-implementation.js'
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { isUUID } from 'class-validator';
 import { DEFAULT_TOKEN_TTL_SECONDS } from '../../auth/helpers/token-lifetime/token-lifetime.js';
+import { TokenDelivery } from '../../auth/helpers/token-delivery/token-delivery.js';
 
 export interface ClientRegistration {
   /** Codes are only sent to one of these (exact match) */
@@ -19,6 +20,12 @@ export interface ClientRegistration {
   accessTtl?: number | null;
   /** Refresh token lifetime in seconds, `null` = never expires; default 30 days */
   refreshTtl?: number | null;
+  /** Default `body` */
+  tokenDelivery?: TokenDelivery;
+  /** Names a cookie client's cookies */
+  cookieSlug?: string | null;
+  /** Origins a cookie client's requests may come from */
+  allowedOrigins?: string[];
 }
 
 export interface ClientRegistrationChanges {
@@ -30,6 +37,12 @@ export interface ClientRegistrationChanges {
   accessTtl?: number | null;
   /** New refresh token lifetime (`null` = never expires); unchanged when left out */
   refreshTtl?: number | null;
+  /** Unchanged when left out */
+  tokenDelivery?: TokenDelivery;
+  /** Unchanged when left out; `null` removes it */
+  cookieSlug?: string | null;
+  addOrigins?: string[];
+  removeOrigins?: string[];
 }
 
 /** A new client and its plain secret, which is never stored and only shown once */
@@ -136,6 +149,9 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
       scopes = [],
       accessTtl = DEFAULT_TOKEN_TTL_SECONDS,
       refreshTtl = DEFAULT_TOKEN_TTL_SECONDS,
+      tokenDelivery = TokenDelivery.Body,
+      cookieSlug = null,
+      allowedOrigins = [],
     }: ClientRegistration = {},
   ): CreatedClient {
     const secret = isPublic ? null : this.generateSecret();
@@ -148,6 +164,9 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
       scopes: applyListChanges([], scopes),
       access_ttl: accessTtl,
       refresh_ttl: refreshTtl,
+      token_delivery: tokenDelivery,
+      cookie_slug: cookieSlug,
+      allowed_origins: applyListChanges([], allowedOrigins),
     });
     return { client, secret };
   }
@@ -193,7 +212,58 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
     if (changes.refreshTtl !== undefined) {
       client.refresh_ttl = changes.refreshTtl;
     }
+    if (changes.tokenDelivery !== undefined) {
+      client.token_delivery = changes.tokenDelivery;
+    }
+    if (changes.cookieSlug !== undefined) {
+      client.cookie_slug = changes.cookieSlug;
+    }
+    client.allowed_origins = applyListChanges(
+      client.allowed_origins,
+      changes.addOrigins,
+      changes.removeOrigins,
+    );
     return client;
+  }
+
+  /**
+   * Other active cookie clients that registered one of these origins or this slug: an origin
+   * identifies one cookie client, and a slug names one client's cookies
+   */
+  public findCookieConflicts(
+    origins: string[],
+    cookieSlug: string | null,
+    exceptId: string | null = null,
+  ): Promise<ClientEntity[]> {
+    return this.findBy({
+      token_delivery: TokenDelivery.Cookie,
+      is_revoked: false,
+      ...(exceptId === null ? {} : { id: { $ne: exceptId } }),
+      $or: [
+        { allowed_origins: { $overlap: origins } },
+        ...(cookieSlug === null ? [] : [{ cookie_slug: cookieSlug }]),
+      ],
+    });
+  }
+
+  /** The active cookie client a request's `Origin` belongs to */
+  public findCookieClientForOrigin(
+    origin: string,
+  ): Promise<ClientEntity | null> {
+    return this.findOneBy({
+      token_delivery: TokenDelivery.Cookie,
+      is_revoked: false,
+      allowed_origins: { $contains: [origin] },
+    });
+  }
+
+  /** Every origin of an active cookie client (allowed by CORS) */
+  public async cookieClientOrigins(): Promise<string[]> {
+    const clients = await this.findBy({
+      token_delivery: TokenDelivery.Cookie,
+      is_revoked: false,
+    });
+    return [...new Set(clients.flatMap((client) => client.allowed_origins))];
   }
 
   /** Active clients whose access or refresh tokens never expire, by name */

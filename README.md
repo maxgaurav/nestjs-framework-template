@@ -81,6 +81,45 @@ never expires) and `refresh_token`, plus `expires_at` and `type`. Errors are RFC
 (`grant_type=password`, `client_id`, `client_secret`, `email`, `password`) answers as before:
 422 with a validation array.
 
+### SPAs: tokens in cookies
+
+An SPA on a subdomain of the API (`app.example.com` with the API on `api.example.com`) can keep
+its tokens in `HttpOnly` cookies that JavaScript never sees. Register it as a public PKCE client in
+cookie mode:
+
+```bash
+npm run app:command -- oauth:generate-client "Web app" pkce --public \
+  --redirect-uri https://app.example.com/callback \
+  --token-delivery cookie --cookie-slug app --origin https://app.example.com
+```
+
+The slug names its cookies (`__Host-at-app`, `__Secure-rt-app`). Each origin belongs to one cookie
+client, so `app` and `admin` keep separate sessions in one browser. **Restart the API after adding
+or changing a cookie client**: CORS reads their origins at boot. `ALLOWED_ORIGINS` must list
+origins explicitly (boot fails on `*` while a cookie client exists).
+
+What the SPA does:
+
+- Sign in with the standard flow (PKCE). The token request is a `fetch` with
+  `credentials: 'include'`; the response holds only `token_type` and `expires_in`, and the
+  tokens arrive as cookies.
+- Every API call uses `credentials: 'include'`, `Accept: application/json`, and for changes
+  `Content-Type: application/json`. On start-up, call an endpoint such as `GET /api/v1/me` to
+  learn whether a session exists.
+- On a 401, make **one** in-flight refresh (`POST /oauth/token`,
+  `grant_type=refresh_token&client_id=…`; the refresh token comes from its cookie), then retry the
+  request once.
+- Sign out with `POST /oauth/logout` (`?everywhere=1` signs the user out of every app).
+
+Operations:
+
+- Deploy SPAs on subdomains of the API's registrable domain. Preview builds on shared hosts
+  (`*.vercel.app`, `*.netlify.app`) cannot share cookies with the API: register them as body-mode
+  clients.
+- Audit DNS for dangling CNAMEs: a taken-over subdomain is same-site with the API.
+- In local development, proxy `/api` and `/oauth` through the SPA dev server, so the browser sees
+  one origin.
+
 ### Rotating the token signing keys
 
 Bearer tokens are RS512, signed with a 4096-bit RSA key; each token names its key (`kid`).
@@ -128,8 +167,8 @@ Run with `npm run app:command -- <command>`; `--help` lists them all.
 | `app:generate-secret [--show] [--force]`                                | Generate `APP_SECRET` into the env file. Replacing one logs out every session and invalidates values encrypted with it |
 | `oauth:generate-keys [--rotate \| --force]`                             | Generate the RS512 key pair (4096-bit) in `storage/`. `--rotate` keeps issued tokens valid; `--force` invalidates them |
 | `oauth:keys:drop-previous`                                              | Delete the public key kept by `--rotate`; tokens it signed stop working after a restart                                |
-| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public`, `--access-ttl` / `--refresh-ttl <seconds\|none>` |
-| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--access-ttl` / `--refresh-ttl`; `--rotate-secret` |
+| `oauth:generate-client <name> <grantType>`                              | Create an OAuth client (`authorization-code`, `pkce`; `password` deprecated). `--redirect-uri`, `--scope` (repeatable), `--public`, `--access-ttl` / `--refresh-ttl <seconds\|none>`, `--token-delivery body\|cookie`, `--cookie-slug`, `--origin` (repeatable) |
+| `oauth:client:update <clientId>`                                        | `--add-redirect-uri`, `--remove-redirect-uri`, `--add-scope`, `--remove-scope` (repeatable); `--access-ttl` / `--refresh-ttl`; `--token-delivery`, `--cookie-slug`, `--add-origin` / `--remove-origin`; `--rotate-secret` |
 | `database:create` / `database:drop`                                     | Create or drop the configured database                                                                                 |
 | `migration:make <name>`                                                 | Create an empty migration in `src/databases/migrations/` to write by hand                                              |
 | `migration:run` / `migration:rollback [--till N]` / `migration:refresh` | Apply, roll back or re-run migrations                                                                                  |

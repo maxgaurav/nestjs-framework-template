@@ -8,8 +8,11 @@ import { UseCls } from 'nestjs-cls';
 import { TransactionProviderService } from '../../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import {
   clientRegistrationProblems,
+  tokenDeliveryProblems,
   usesRedirectUris,
 } from '../../../../auth/helpers/client-registration-problems/client-registration-problems.js';
+import { TokenDelivery } from '../../../../auth/helpers/token-delivery/token-delivery.js';
+import { assertNoCookieConflicts } from '../cookie-conflicts.js';
 
 @Injectable()
 export class GenerateClientService {
@@ -29,7 +32,16 @@ export class GenerateClientService {
     grantType: GrantTypes,
     registration: ClientRegistration = {},
   ) {
-    const problems = clientRegistrationProblems({ grantType, ...registration });
+    const problems = [
+      ...clientRegistrationProblems({ grantType, ...registration }),
+      ...tokenDeliveryProblems({
+        grantType,
+        isPublic: registration.isPublic ?? false,
+        tokenDelivery: registration.tokenDelivery ?? TokenDelivery.Body,
+        cookieSlug: registration.cookieSlug ?? null,
+        allowedOrigins: registration.allowedOrigins ?? [],
+      }),
+    ];
     if (problems.length > 0) {
       throw new Error(
         `Invalid client registration:\n- ${problems.join('\n- ')}`,
@@ -39,11 +51,14 @@ export class GenerateClientService {
     this.logger.debug('Generating client', 'CliCommandModule');
     this.logger.debug(`Name provided: ${name}`, 'CliCommandModule');
     this.logger.debug(`Grant Type provided: ${grantType}`, 'CliCommandModule');
-    const created = await this.transactions.createManaged(() =>
-      Promise.resolve(
-        this.clientRepo.createClient(name, grantType, registration),
-      ),
-    );
+    const created = await this.transactions.createManaged(async () => {
+      await assertNoCookieConflicts(
+        this.clientRepo,
+        registration.allowedOrigins ?? [],
+        registration.cookieSlug ?? null,
+      );
+      return this.clientRepo.createClient(name, grantType, registration);
+    });
     const { client } = created;
     this.logger.log(
       {
@@ -56,6 +71,9 @@ export class GenerateClientService {
         scopes: client.scopes,
         accessTtl: client.access_ttl,
         refreshTtl: client.refresh_ttl,
+        tokenDelivery: client.token_delivery,
+        cookieSlug: client.cookie_slug,
+        allowedOrigins: client.allowed_origins,
       },
       'Client',
     );

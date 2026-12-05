@@ -13,6 +13,7 @@ import { UpdateClientService } from '../../src/cli-commands/commands/oauth/updat
 import { EntityManager } from '@mikro-orm/postgresql';
 import { TransactionProviderService } from '../../src/transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import { ClientEntity } from '../../src/databases/entities/oauth/client.entity.js';
+import { TokenDelivery } from '../../src/auth/helpers/token-delivery/token-delivery.js';
 
 /**
  * The services behind `oauth:generate-client` and `oauth:client:update`, against the real
@@ -262,4 +263,143 @@ describe('OAuth client CLI (e2e)', () => {
       expect(found).not.toContain(expiring.id);
       expect(found).not.toContain(revoked.id);
     }));
+
+  describe('cookie clients', () => {
+    const cookieRegistration = (slug: string, origin: string) => ({
+      isPublic: true,
+      tokenDelivery: TokenDelivery.Cookie,
+      cookieSlug: slug,
+      allowedOrigins: [origin],
+    });
+
+    it('creates a public pkce cookie client with its slug and origins', () =>
+      managedTransaction(app, async () => {
+        const created = await generate.generateClient(
+          'SPA',
+          GrantTypes.PKCE,
+          cookieRegistration('spa', 'https://spa.example.com'),
+        );
+        const client = await reload(created.client);
+
+        expect(client).toEqual(
+          expect.objectContaining({
+            token_delivery: TokenDelivery.Cookie,
+            cookie_slug: 'spa',
+            allowed_origins: ['https://spa.example.com'],
+          }),
+        );
+      }));
+
+    it.each([
+      [
+        'a confidential client',
+        GrantTypes.PKCE,
+        {
+          ...cookieRegistration('spa', 'https://spa.example.com'),
+          isPublic: false,
+        },
+        'public pkce clients only',
+      ],
+      [
+        'a bad slug',
+        GrantTypes.PKCE,
+        cookieRegistration('Not Valid', 'https://spa.example.com'),
+        'cookie slug',
+      ],
+      [
+        'an origin with a path',
+        GrantTypes.PKCE,
+        cookieRegistration('spa', 'https://spa.example.com/app'),
+        'is not an origin',
+      ],
+      [
+        'origins on a body client',
+        GrantTypes.PKCE,
+        { isPublic: true, allowedOrigins: ['https://spa.example.com'] },
+        'Only cookie clients have allowed origins',
+      ],
+    ])('refuses %s', (_case, grantType, registration, problem) =>
+      managedTransaction(app, async () => {
+        await expect(
+          generate.generateClient('Bad', grantType, registration),
+        ).rejects.toThrow(problem);
+      }),
+    );
+
+    it('gives an origin and a slug to one cookie client only', () =>
+      managedTransaction(app, async () => {
+        const first = await generate.generateClient(
+          'First',
+          GrantTypes.PKCE,
+          cookieRegistration('first', 'https://first.example.com'),
+        );
+
+        await expect(
+          generate.generateClient(
+            'Second',
+            GrantTypes.PKCE,
+            cookieRegistration('second', 'https://first.example.com'),
+          ),
+        ).rejects.toThrow('already used');
+        await expect(
+          generate.generateClient(
+            'Third',
+            GrantTypes.PKCE,
+            cookieRegistration('first', 'https://third.example.com'),
+          ),
+        ).rejects.toThrow('already used');
+
+        const second = await generate.generateClient(
+          'Second',
+          GrantTypes.PKCE,
+          cookieRegistration('second', 'https://second.example.com'),
+        );
+        await expect(
+          update.updateClient(second.client.id, {
+            addOrigins: ['https://first.example.com'],
+          }),
+        ).rejects.toThrow('already used');
+        // A rolled-back scope leaves its change on the managed entity (one CLI run is one
+        // process, so only a test reuses the context): drop it
+        app.get(EntityManager).clear();
+        // Its own origins are no conflict
+        await update.updateClient(first.client.id, {
+          addOrigins: ['https://first.example.com:8443'],
+        });
+      }));
+
+    it('switches a public client to cookie delivery and back', () =>
+      managedTransaction(app, async () => {
+        const client = await clientFactory(app, GrantTypes.PKCE, {
+          isPublic: true,
+        });
+
+        await expect(
+          update.updateClient(client.id, {
+            tokenDelivery: TokenDelivery.Cookie,
+          }),
+        ).rejects.toThrow('cookie slug');
+        await update.updateClient(client.id, {
+          tokenDelivery: TokenDelivery.Cookie,
+          cookieSlug: 'switch',
+          addOrigins: ['https://switch.example.com'],
+        });
+        expect((await reload(client)).token_delivery).toEqual(
+          TokenDelivery.Cookie,
+        );
+
+        await update.updateClient(client.id, {
+          tokenDelivery: TokenDelivery.Body,
+          cookieSlug: null,
+          removeOrigins: ['https://switch.example.com'],
+        });
+        expect(await reload(client)).toEqual(
+          expect.objectContaining({
+            token_delivery: TokenDelivery.Body,
+            cookie_slug: null,
+            allowed_origins: [],
+          }),
+        );
+      }));
+  });
 });

@@ -267,6 +267,8 @@ export class SetupClusterService {
         'Application bootstrap failed',
         error instanceof Error ? error.stack : String(error),
       );
+      // Boot logs are buffered (bufferLogs) until the app starts: print them before exiting
+      Logger.flush();
       process.exit(1);
     });
   }

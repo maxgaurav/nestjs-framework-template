@@ -1,5 +1,7 @@
 import { Command, CommandRunner, Option } from 'nest-commander';
 import { UpdateClientService } from './update-client.service.js';
+import { $enum } from 'ts-enum-util';
+import { TokenDelivery } from '../../../../auth/helpers/token-delivery/token-delivery.js';
 import { parseTokenTtl } from '../../../../auth/helpers/token-lifetime/token-lifetime.js';
 
 interface UpdateClientOptions {
@@ -8,6 +10,10 @@ interface UpdateClientOptions {
   addScope?: string[];
   removeScope?: string[];
   rotateSecret?: boolean;
+  tokenDelivery?: TokenDelivery;
+  cookieSlug?: string;
+  addOrigin?: string[];
+  removeOrigin?: string[];
   /** Validated `seconds|none`: nest-commander turns a parser's null into "" */
   accessTtl?: string;
   refreshTtl?: string;
@@ -44,6 +50,17 @@ export class UpdateClientCommand extends CommandRunner {
         removeRedirectUris: options.removeRedirectUri ?? [],
         addScopes: options.addScope ?? [],
         removeScopes: options.removeScope ?? [],
+        addOrigins: options.addOrigin ?? [],
+        removeOrigins: options.removeOrigin ?? [],
+        ...(options.tokenDelivery === undefined
+          ? {}
+          : { tokenDelivery: options.tokenDelivery }),
+        ...(options.cookieSlug === undefined
+          ? {}
+          : {
+              cookieSlug:
+                options.cookieSlug === 'none' ? null : options.cookieSlug,
+            }),
         ...(options.accessTtl === undefined
           ? {}
           : { accessTtl: parseTokenTtl(options.accessTtl) }),
@@ -85,6 +102,44 @@ export class UpdateClientCommand extends CommandRunner {
   })
   parseRemoveScope(value: string, previous?: string[]): string[] {
     return collect(value, previous);
+  }
+
+  @Option({
+    flags: '--add-origin <origin>',
+    description: 'Allow an origin for a cookie client; repeat for more',
+  })
+  parseAddOrigin(value: string, previous?: string[]): string[] {
+    return collect(value, previous);
+  }
+
+  @Option({
+    flags: '--remove-origin <origin>',
+    description: 'Remove an allowed origin; repeat for more',
+  })
+  parseRemoveOrigin(value: string, previous?: string[]): string[] {
+    return collect(value, previous);
+  }
+
+  @Option({
+    flags: '--token-delivery <delivery>',
+    description: `Where tokens go: ${Object.values(TokenDelivery).join(' or ')}`,
+  })
+  parseTokenDelivery(value: string): TokenDelivery {
+    if (!$enum(TokenDelivery).isValue(value)) {
+      throw new Error(
+        `Invalid token delivery "${value}". Allowed: ${Object.values(TokenDelivery).join(', ')}`,
+      );
+    }
+    return value;
+  }
+
+  @Option({
+    flags: '--cookie-slug <slug>',
+    description:
+      'Names a cookie client\'s cookies (1 to 20 a-z, 0-9, -); "none" removes it',
+  })
+  parseCookieSlug(value: string): string {
+    return value;
   }
 
   @Option({

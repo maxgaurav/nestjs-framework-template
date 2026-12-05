@@ -18,6 +18,9 @@ import { JwtModule } from '@nestjs/jwt';
 import { TokenRequestService } from './services/token-request/token-request.service.js';
 import { AuthorizationCompletionService } from './services/authorization-completion/authorization-completion.service.js';
 import { TokenLifetimeWarningService } from './services/token-lifetime-warning/token-lifetime-warning.service.js';
+import { TokenCookiesService } from './services/token-cookies/token-cookies.service.js';
+import { TokenResponseService } from './services/token-response/token-response.service.js';
+import { LogoutService } from './services/logout/logout.service.js';
 import { TokenIssuerService } from './services/token-issuer/token-issuer.service.js';
 import { AuthorizationRequestService } from './services/authorization-request/authorization-request.service.js';
 import { OauthController } from './controllers/oauth/oauth.controller.js';
@@ -51,6 +54,9 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     JwtTokenManagerService,
     TokenRequestService,
     TokenIssuerService,
+    TokenResponseService,
+    LogoutService,
+    TokenCookiesService,
     TokenLifetimeWarningService,
     AuthorizationCompletionService,
     AuthorizationRequestService,
@@ -65,7 +71,7 @@ import { RestartLoginRedirector } from './redirectors/restart-login/restart-logi
     RestartLoginRedirector,
   ],
   controllers: [OauthController, AuthorizationController],
-  exports: [AuthService, HashEncryptService],
+  exports: [AuthService, HashEncryptService, TokenCookiesService],
 })
 export class AuthModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
