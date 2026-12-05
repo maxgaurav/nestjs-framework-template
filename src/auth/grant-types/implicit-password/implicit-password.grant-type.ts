@@ -18,7 +18,8 @@ import { LoggingDecorator } from '../../../common/decorators/logging.decorator.j
 
 /**
  * @deprecated The `password` grant (RFC 6749 §4.3, removed in OAuth 2.1) is kept only for apps
- * migrating from older codebases and will be removed. Do not extend it.
+ * migrating from older codebases. It is kept, but stays deprecated: do not extend it or build
+ * new apps on it.
  */
 @Injectable({ scope: Scope.TRANSIENT })
 export class ImplicitPasswordGrantType implements GrantTypeImplementation {
