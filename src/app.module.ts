@@ -26,6 +26,7 @@ import { UrlManagementModule } from './url-management/url-management.module.js';
 import { ClsModule } from 'nestjs-cls';
 import { Request, Response } from 'express';
 import { RepositoriesModule } from './repositories/repositories.module.js';
+import { HttpDrainService } from './common/services/http-drain/http-drain.service.js';
 
 @Module({
   imports: [
@@ -65,6 +66,7 @@ import { RepositoriesModule } from './repositories/repositories.module.js';
     AppService,
     NotFoundConverterInterceptor,
     ClassSerializerInterceptor,
+    HttpDrainService,
   ],
 })
 export class AppModule implements NestModule {

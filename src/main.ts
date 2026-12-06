@@ -41,6 +41,9 @@ async function bootstrap() {
   });
   app.useLogger(app.get<LoggingService>(LoggingService));
   registerApplicationContext(app);
+  // SIGINT: pm2 stopping the old worker on reload; SIGTERM: node --watch, containers. Nest closes the
+  // server and waits for in-flight requests (HttpDrainService ends keep-alive connections)
+  app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
 
   const config = app.get(ConfigService);
   // Cookie clients (SPAs) send credentials from their registered origins; boot has no request
@@ -105,6 +108,9 @@ async function bootstrap() {
   app.setViewEngine('twig');
 
   await app.listen(config.getOrThrow<SystemConfig>('system').port);
+  // pm2 (wait_ready) sends traffic to this worker and stops the old one only after this; sent after
+  // listen, not in onApplicationBootstrap (which runs before the port is open)
+  process.send?.('ready');
 }
 
 /**

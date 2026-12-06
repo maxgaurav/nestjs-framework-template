@@ -228,6 +228,22 @@ Sign-in endpoints are rate limited with `RATE_LIMIT_*` (`<requests>/<seconds>`, 
 | `npm run app:command -- <command>`      | Run a CLI command from `src` (no build, `dist/` untouched)       |
 | `npm run tinker`                        | REPL with every provider, from `src` (`await get(MailService)…`) |
 
+## Running with pm2 (zero-downtime reload)
+
+`ecosystem.config.cjs` runs `dist/main.js` in pm2 cluster mode (`PM2_INSTANCES`, default one per CPU).
+
+```bash
+npm run build && pm2 start ecosystem.config.cjs --env production   # first start
+npm run build && pm2 reload ecosystem.config.cjs --env production  # every deploy
+```
+
+`pm2 reload` replaces the workers one at a time: a new worker boots from the fresh `dist/` and gets
+traffic only after it sends `ready` (after `app.listen`). Then the old worker gets SIGINT, finishes its
+in-flight requests, answers them with `Connection: close` so clients reconnect to the new workers,
+and exits (at most `kill_timeout`, 30 s). `pm2 restart` stops every worker at once: use `reload`.
+Under pm2 keep the app's own cluster off (`CLUSTER_ENABLE=false`, set by the ecosystem file).
+`/health` answers 503 while a worker shuts down.
+
 ## CLI commands
 
 Run with `npm run app:command -- <command>`; `--help` lists them all.

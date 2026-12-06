@@ -14,6 +14,7 @@
 
 - `npm run build` — tsgo compile to `dist/` (about 0.4 s); `npm run typecheck` — TS 7, `src` + `test`
 - `npm run start:dev` — compile in watch mode and restart `dist/main.js`; `npm run start:prod`
+- Production: pm2 cluster mode with `ecosystem.config.cjs`; deploy with `npm run build && pm2 reload ecosystem.config.cjs --env production` (never `restart`). Zero downtime relies on `process.send('ready')` after `app.listen` in `main.ts` (`wait_ready`), `enableShutdownHooks` (SIGINT/SIGTERM) and `HttpDrainService` (`Connection: close` once shutdown starts, plus a 1 s grace before the server closes). Keep the app's own cluster (`CLUSTER_ENABLE`) off under pm2.
 - `npm run lint` — oxlint **and** `prettier --check` (formatting fails lint, as with the old ESLint + Prettier plugin); `npm run lint:fix` — oxlint autofix + Prettier write; `npm run lint:code` — oxlint only
 - `npm test` — unit (`src/**/*.spec.ts`); `npm run test:e2e` — e2e (`test/**/*.e2e-spec.ts`, needs PostgreSQL); `npm run test:all`
 - `npm run app:command -- <command>` — run a CLI command straight from `src` (see "Migrations & CLI"); `npm run tinker` — REPL with every provider (`get(UserRepository)`) and `em`, also from `src`. Tinker uses the global EntityManager: `em.flush()` writes, `em.clear()` reads fresh. Neither builds nor touches `dist/`, so a running `dist/main.js` is unaffected.
