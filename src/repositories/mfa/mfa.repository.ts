@@ -1,8 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { sql, type ColumnType, type Generated } from 'kysely';
-import { BaseRepository } from '../base/base.repository.js';
-import { UserTotpSecretEntity } from '../../databases/entities/account/user-totp-secret.entity.js';
 
 /** bigint columns: pg returns them as strings */
 type BigIntColumn = ColumnType<string | number, number, number>;
@@ -46,10 +44,8 @@ export interface TotpState {
  * which is what keeps a refused code's failure recorded when the request then fails.
  */
 @Injectable()
-export class MfaRepository extends BaseRepository<UserTotpSecretEntity> {
-  constructor(em: EntityManager) {
-    super(em, UserTotpSecretEntity);
-  }
+export class MfaRepository {
+  constructor(private readonly em: EntityManager) {}
 
   /** Bound to the context transaction when there is one; the primary otherwise, never a replica */
   private get db() {

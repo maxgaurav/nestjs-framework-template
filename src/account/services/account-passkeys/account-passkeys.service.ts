@@ -52,7 +52,7 @@ export class AccountPasskeysService {
         toPackageUserId(user.id),
         credential,
       );
-      return await this.passkeyRepo.findOrFail(record.id);
+      return await this.passkeyRepo.findPasskeyOrFail(record.id);
     } catch (error) {
       if (error instanceof PasskeyError) {
         throw invalidField('credential', 'The passkey was not accepted');

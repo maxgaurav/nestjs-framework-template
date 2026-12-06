@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { sql, type ColumnType, type Generated } from 'kysely';
 import type { PasskeyAlgorithm } from '@nestjs/authentication';
-import { BaseRepository } from '../base/base.repository.js';
 import { UserPasskeyEntity } from '../../databases/entities/account/user-passkey.entity.js';
 
 /** The most unanswered challenges kept: anyone can ask for one */
@@ -67,18 +66,25 @@ export interface PasskeyChallengeRow {
  * like `MfaRepository`'s.
  */
 @Injectable()
-export class PasskeyRepository extends BaseRepository<UserPasskeyEntity> {
-  constructor(em: EntityManager) {
-    super(em, UserPasskeyEntity);
-  }
+export class PasskeyRepository {
+  constructor(private readonly em: EntityManager) {}
 
   private get db() {
     return this.em.getKysely<PasskeyTables>({ type: 'write' });
   }
 
+  /** A passkey by id; MikroORM's NotFoundError (a 404) when there is none */
+  public findPasskeyOrFail(id: string): Promise<UserPasskeyEntity> {
+    return this.em.findOneOrFail(UserPasskeyEntity, id);
+  }
+
   /** The user's passkeys, oldest first */
   public listForUser(userId: number) {
-    return this.findBy({ user: userId }, { orderBy: { created_at: 'asc' } });
+    return this.em.find(
+      UserPasskeyEntity,
+      { user: userId },
+      { orderBy: { created_at: 'asc' } },
+    );
   }
 
   /** Saves a challenge, then drops expired ones and the oldest past the cap */

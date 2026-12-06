@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from '@mikro-orm/postgresql';
-import { BaseRepository } from '../base/base.repository.js';
 import { ClientEntity } from '../../databases/entities/oauth/client.entity.js';
 import { RandomByteGeneratorService } from '../../common/services/random-byte-generator/random-byte-generator.service.js';
 import { GrantTypes } from '../../auth/grant-types/grant-type-implementation.js';
@@ -89,12 +88,20 @@ const applyListChanges = (
 };
 
 @Injectable()
-export class ClientRepository extends BaseRepository<ClientEntity> {
+export class ClientRepository {
   constructor(
-    em: EntityManager,
+    private readonly em: EntityManager,
     private randomByeGenerator: RandomByteGeneratorService,
-  ) {
-    super(em, ClientEntity);
+  ) {}
+
+  /** The client with this id (revoked or not), or null */
+  public find(id: string): Promise<ClientEntity | null> {
+    return this.em.findOne(ClientEntity, id);
+  }
+
+  /** The client with this id (revoked or not); MikroORM's NotFoundError (a 404) when there is none */
+  public findOrFail(id: string): Promise<ClientEntity> {
+    return this.em.findOneOrFail(ClientEntity, id);
   }
 
   /**
@@ -137,7 +144,7 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
   /** An active (not revoked) client; null for an id that is not a UUID, without a query */
   private findActive(id: string): Promise<ClientEntity | null> {
     return isUUID(id)
-      ? this.findOneBy({ id, is_revoked: false })
+      ? this.em.findOne(ClientEntity, { id, is_revoked: false })
       : Promise.resolve(null);
   }
 
@@ -165,7 +172,7 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
     }: ClientRegistration = {},
   ): CreatedClient {
     const secret = isPublic ? null : this.generateSecret();
-    const client = this.create({
+    const client = this.em.create(ClientEntity, {
       name,
       secret: secret === null ? null : hashClientSecret(secret),
       grant_type: grantType,
@@ -253,7 +260,7 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
     cookieSlug: string | null,
     exceptId: string | null = null,
   ): Promise<ClientEntity[]> {
-    return this.findBy({
+    return this.em.find(ClientEntity, {
       token_delivery: TokenDelivery.Cookie,
       is_revoked: false,
       ...(exceptId === null ? {} : { id: { $ne: exceptId } }),
@@ -268,7 +275,7 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
   public findCookieClientForOrigin(
     origin: string,
   ): Promise<ClientEntity | null> {
-    return this.findOneBy({
+    return this.em.findOne(ClientEntity, {
       token_delivery: TokenDelivery.Cookie,
       is_revoked: false,
       allowed_origins: { $contains: [origin] },
@@ -277,7 +284,7 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
 
   /** Every origin of an active cookie client (allowed by CORS) */
   public async cookieClientOrigins(): Promise<string[]> {
-    const clients = await this.findBy({
+    const clients = await this.em.find(ClientEntity, {
       token_delivery: TokenDelivery.Cookie,
       is_revoked: false,
     });
@@ -286,7 +293,8 @@ export class ClientRepository extends BaseRepository<ClientEntity> {
 
   /** Active clients whose access or refresh tokens never expire, by name */
   public findActiveWithoutExpiry(): Promise<ClientEntity[]> {
-    return this.findBy(
+    return this.em.find(
+      ClientEntity,
       {
         is_revoked: false,
         $or: [{ access_ttl: null }, { refresh_ttl: null }],

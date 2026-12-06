@@ -73,7 +73,7 @@ Main resource API controllers should be **RESTful**. Prefer these handler names 
 | `DELETE` | `/:entityId`     | `destroy` / `remove` | Delete                                                          |
 
 - Route param names must be **meaningful**, not bare `id` (e.g. `userId`, `clientId`).
-- Resolve route ids with a **map-to-param pipe** (folder-per-class, e.g. `map-user-to-param/map-user-to-param.pipe.ts`). The pipe calls the repository `findOrFail` and injects the loaded entity into the handler, so the controller stays on the **positive flow** (load failures surface as exceptions; handle exceptions only where the use case needs special treatment).
+- Resolve route ids with a **map-to-param pipe** (folder-per-class, e.g. `map-user-to-param/map-user-to-param.pipe.ts`). The pipe calls the repository's `findOrFail` (or its entity-named lookup, e.g. `findPasskeyOrFail`) and injects the loaded entity into the handler, so the controller stays on the **positive flow** (load failures surface as exceptions; handle exceptions only where the use case needs special treatment).
 
 ### API controller responsibilities
 
@@ -220,7 +220,7 @@ API controllers must not return raw unshaped entities to clients.
 
 - All database access must go through repositories.
 - Avoid N+1 queries, unbounded collection queries, and loading large datasets into memory.
-- Collection endpoints should use the existing pagination, filtering, and query patterns: `BaseRepository.paginate(where, PageRequest, { orderBy })` (always an `orderBy`) with `PaginationQueryDto` (`page`, `offset`, at most `MAX_PAGE_SIZE`), returned as a `Page` that `PaginationResource` shapes.
+- Collection endpoints should use the existing pagination, filtering, and query patterns: a repository method calling `paginate(em, Entity, where, PageRequest, { orderBy })` (always an `orderBy`; `paginateQuery(qb, PageRequest)` for a QueryBuilder; both in `src/databases/query/pagination.ts`) with `PaginationQueryDto` (`page`, `offset`, at most `MAX_PAGE_SIZE`), returned as a `Page` that `PaginationResource` shapes.
 - Load relations with `populate` in the repository query (one query per relation, never per row). Filter on relations with `$some` / `$none`; `whereExists` / `whereNotExists` (`src/databases/query/where-exists.ts`) for correlated conditions a relation filter cannot express. Reusable conditions are named `@Filter`s on the entity (`filters: { active: true }`).
 - Do not invent endpoint-specific query parameter conventions when an established project convention exists.
 - Filtering, sorting, and pagination should be performed at the repository/database layer rather than by loading large datasets into application memory.
@@ -258,7 +258,7 @@ API controllers must not return raw unshaped entities to clients.
 ## Repositories
 
 - All repositories live under `src/repositories/` (folder-per-class, e.g. `user/user.repository.ts` → `UserRepository`), are registered in `RepositoriesModule`, and **must be exported** from that module.
-- Extend `BaseRepository<T>` (`findOrFail` → 404, `find`, `findOneBy`, `findBy`, `exists`, `paginate`, `create`, `assign`, `remove`); they are plain injectables over the context `EntityManager`. Repository methods change entities and return them; they do not flush (see "Transactions"). Exception: `MfaRepository` and `PasskeyRepository` write with single SQL statements run at once (`em.getKysely({ type: 'write' })`, joined to the context transaction when there is one), because the package relies on them being atomic.
+- There is no base repository: each is a plain injectable that injects the context `EntityManager` (`private readonly em: EntityManager`) and exposes only the methods its callers need. Use the conventional names where they fit a single entity (`find` → null, `findOrFail` → 404, `create`); in a repository that handles more than one entity, or where the plain name would be vague, name the method after the entity or the use (`findPasskeyOrFail`, `createClient`, `findForActiveState`). Repository methods change entities and return them; they do not flush (see "Transactions"). Exception: `MfaRepository` and `PasskeyRepository` write with single SQL statements run at once (`em.getKysely({ type: 'write' })`, joined to the context transaction when there is one), because the package relies on them being atomic.
 - A repository may own one or more entities that belong to the same flow (e.g. `User` and `UserProfile` in `UserRepository`). Closely related data stays together; separate concerns get their own repository (e.g. user addresses → `UserAddressRepository`).
 - A repository may inject another repository to delegate or reuse logic. Prefer **downflow** dependencies (higher-level / aggregating repos depend on more focused ones) so `forwardRef` stays rare.
 - All database calls go through repositories. Controllers, services, grant types, validators, etc. must not use the `EntityManager`, entities' query APIs or SQL directly. `sequelize` / `umzug` imports fail lint (neither is a dependency).

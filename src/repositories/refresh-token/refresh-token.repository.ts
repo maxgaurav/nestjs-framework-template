@@ -1,27 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { EntityManager, LockMode, ref } from '@mikro-orm/postgresql';
 import type { Loaded } from '@mikro-orm/postgresql';
-import { BaseRepository } from '../base/base.repository.js';
 import { RefreshTokenEntity } from '../../databases/entities/oauth/refresh-token.entity.js';
 import { AccessTokenEntity } from '../../databases/entities/oauth/access-token.entity.js';
 import { AccessTokenRepository } from '../access-token/access-token.repository.js';
 import { RandomByteGeneratorService } from '../../common/services/random-byte-generator/random-byte-generator.service.js';
 
 @Injectable()
-export class RefreshTokenRepository extends BaseRepository<RefreshTokenEntity> {
+export class RefreshTokenRepository {
   constructor(
-    em: EntityManager,
+    private readonly em: EntityManager,
     private randomByteGenerate: RandomByteGeneratorService,
     private accessTokenRepo: AccessTokenRepository,
-  ) {
-    super(em, RefreshTokenEntity);
-  }
+  ) {}
 
   /**
    * The refresh token with its access token, the token's client and user loaded
    */
   public findWithAccessToken(id: string) {
-    return this.find(id, {
+    return this.em.findOne(RefreshTokenEntity, id, {
       populate: ['accessToken.client', 'accessToken.user'],
     });
   }
@@ -33,7 +30,7 @@ export class RefreshTokenRepository extends BaseRepository<RefreshTokenEntity> {
     accessToken: AccessTokenEntity,
     expiresAt: Date | null,
   ): RefreshTokenEntity {
-    return this.create({
+    return this.em.create(RefreshTokenEntity, {
       id: this.randomByteGenerate.generateRandomByte(40).toString('hex'),
       accessToken,
       expires_at: expiresAt,

@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from '@mikro-orm/postgresql';
-import { BaseRepository } from '../base/base.repository.js';
 import { AuthorizationChallengeEntity } from '../../databases/entities/oauth/authorization-challenge.entity.js';
 import { UserEntity } from '../../databases/entities/user.entity.js';
 import type { Loaded } from '@mikro-orm/core';
@@ -18,13 +17,11 @@ export type ConsumedCode = Loaded<
 >;
 
 @Injectable()
-export class AuthorizationChallengeRepository extends BaseRepository<AuthorizationChallengeEntity> {
+export class AuthorizationChallengeRepository {
   constructor(
-    em: EntityManager,
+    private readonly em: EntityManager,
     protected transactionProvider: TransactionProviderService,
-  ) {
-    super(em, AuthorizationChallengeEntity);
-  }
+  ) {}
 
   /**
    * An authorization code for the user and client, bound to the redirect URI it is sent to and,
@@ -39,7 +36,7 @@ export class AuthorizationChallengeRepository extends BaseRepository<Authorizati
     redirectUri: string,
     codeChallenge: string | null,
   ): AuthorizationChallengeEntity {
-    return this.create({
+    return this.em.create(AuthorizationChallengeEntity, {
       user,
       client: clientId,
       challenge: codeChallenge ?? '',
@@ -59,13 +56,17 @@ export class AuthorizationChallengeRepository extends BaseRepository<Authorizati
   })
   public consumeCode(code: string): Promise<ConsumedCode | null> {
     return this.transactionProvider.createManaged(async () => {
-      const challenge = await this.find(code, {
-        populate: ['user', 'client'],
-      });
+      const challenge = await this.em.findOne(
+        AuthorizationChallengeEntity,
+        code,
+        {
+          populate: ['user', 'client'],
+        },
+      );
       if (!challenge) {
         return null;
       }
-      this.remove(challenge);
+      this.em.remove(challenge);
       return this.isExpired(challenge) ? null : challenge;
     });
   }

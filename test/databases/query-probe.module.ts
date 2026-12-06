@@ -2,8 +2,9 @@ import { Controller, Get, Module, Query } from '@nestjs/common';
 import { IsString } from 'class-validator';
 import { AppModule } from '../../src/app.module.js';
 import { PaginationQueryDto } from '../../src/common/dtos/pagination-query.dto.js';
-import { UserRepository } from '../../src/repositories/user/user.repository.js';
-import type { Page } from '../../src/databases/query/pagination.js';
+import { EntityManager } from '@mikro-orm/postgresql';
+import { UserEntity } from '../../src/databases/entities/user.entity.js';
+import { paginate, type Page } from '../../src/databases/query/pagination.js';
 
 class ProbeUsersQueryDto extends PaginationQueryDto {
   @IsString()
@@ -11,17 +12,20 @@ class ProbeUsersQueryDto extends PaginationQueryDto {
 }
 
 /**
- * Test-only paginated index: users of one email domain, by email
+ * Test-only paginated index: users of one email domain, by email. Calls `paginate` directly, the
+ * way a repository's paginated query does.
  */
 @Controller('query-probe')
 export class QueryProbeController {
-  constructor(private readonly users: UserRepository) {}
+  constructor(private readonly em: EntityManager) {}
 
   @Get('users')
   public async index(
     @Query() query: ProbeUsersQueryDto,
   ): Promise<Page<string>> {
-    const page = await this.users.paginate(
+    const page = await paginate(
+      this.em,
+      UserEntity,
       { email: { $like: `%@${query.domain}` } },
       query,
       { orderBy: { email: 'asc' } },

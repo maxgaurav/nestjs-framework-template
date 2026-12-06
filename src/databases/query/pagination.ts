@@ -1,3 +1,6 @@
+import type { EntityClass, FilterQuery, FindOptions } from '@mikro-orm/core';
+import type { EntityManager, QueryBuilder } from '@mikro-orm/postgresql';
+
 /**
  * Which page to read. `offset` is the page size (the template's established query parameter
  * name), not a row offset.
@@ -60,4 +63,37 @@ export const toPage = <T>(
     totalPages,
     items,
   };
+};
+
+/**
+ * One page of the matching entities and the total count (`findAndCount`), for a repository's
+ * paginated query. Give an `orderBy`: without one the page contents are not stable.
+ */
+export const paginate = async <T extends object, P extends string = never>(
+  em: EntityManager,
+  entity: EntityClass<T>,
+  where: FilterQuery<T>,
+  request: PageRequest,
+  options: Omit<FindOptions<T, P>, 'limit' | 'offset'> = {},
+) => {
+  const [items, total] = await em.findAndCount(entity, where, {
+    ...options,
+    ...pageWindow(request),
+  });
+  return toPage(items, total, request);
+};
+
+/**
+ * One page of a QueryBuilder search, for queries `find` cannot express (joins, raw conditions)
+ */
+export const paginateQuery = async <T extends object>(
+  qb: QueryBuilder<T>,
+  request: PageRequest,
+): Promise<Page<T>> => {
+  const { limit, offset } = pageWindow(request);
+  const [items, total] = await qb
+    .limit(limit)
+    .offset(offset)
+    .getResultAndCount();
+  return toPage(items as T[], total, request);
 };

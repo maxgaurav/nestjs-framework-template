@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { ref } from '@mikro-orm/core';
 import { EntityManager } from '@mikro-orm/postgresql';
 import { createHash, randomUUID } from 'node:crypto';
-import { BaseRepository } from '../base/base.repository.js';
 import { MagicLinkEntity } from '../../databases/entities/account/magic-link.entity.js';
 import type { UserEntity } from '../../databases/entities/user.entity.js';
 
@@ -11,10 +10,8 @@ export const hashMagicLinkToken = (token: string): string =>
   createHash('sha512').update(token).digest('hex');
 
 @Injectable()
-export class MagicLinkRepository extends BaseRepository<MagicLinkEntity> {
-  constructor(em: EntityManager) {
-    super(em, MagicLinkEntity);
-  }
+export class MagicLinkRepository {
+  constructor(private readonly em: EntityManager) {}
 
   /** A new link for the user (written when the scope flushes); expired links are dropped */
   public async createFor(
@@ -24,7 +21,7 @@ export class MagicLinkRepository extends BaseRepository<MagicLinkEntity> {
   ): Promise<MagicLinkEntity> {
     const now = new Date();
     await this.em.nativeDelete(MagicLinkEntity, { expires_at: { $lt: now } });
-    return this.create({
+    return this.em.create(MagicLinkEntity, {
       id: randomUUID(),
       token_hash: hashMagicLinkToken(token),
       user: ref(user),
