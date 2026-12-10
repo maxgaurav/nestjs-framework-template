@@ -26,7 +26,7 @@ describe('TokenLifetimeWarningService', () => {
         createManaged: (callback: () => Promise<unknown>) => callback(),
       } as unknown as TransactionProviderService,
     );
-    await service.onApplicationBootstrap();
+    await service.warnAboutClientsWithoutExpiry();
     const message = warn.mock.calls[0]?.[0] as string | undefined;
     warn.mockRestore();
     return { message, queried: findActiveWithoutExpiry.mock.calls.length > 0 };

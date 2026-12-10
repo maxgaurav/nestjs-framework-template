@@ -33,6 +33,7 @@ import { registerApplicationContext } from './common/application-context.js';
 import { TransactionProviderService } from './transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import { ClientRepository } from './repositories/client/client.repository.js';
 import { corsOrigins } from './auth/helpers/cors-origins/cors-origins.js';
+import { TokenLifetimeWarningService } from './auth/services/token-lifetime-warning/token-lifetime-warning.service.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -51,6 +52,8 @@ async function bootstrap() {
   const cookieClientOrigins = await app
     .get(TransactionProviderService)
     .createManaged(() => app.get(ClientRepository).cookieClientOrigins());
+  // Here rather than in a boot hook, which CLI commands (migration:run on a fresh database) also run
+  await app.get(TokenLifetimeWarningService).warnAboutClientsWithoutExpiry();
   app.enableCors({
     exposedHeaders: ['request-id', 'date', 'content-type', 'content-length'],
     origin: corsOrigins(

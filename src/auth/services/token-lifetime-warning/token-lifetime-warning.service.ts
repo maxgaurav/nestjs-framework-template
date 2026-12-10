@@ -1,15 +1,18 @@
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientRepository } from '../../../repositories/client/client.repository.js';
 import { TransactionProviderService } from '../../../transaction-manager/services/transaction-provider/transaction-provider.service.js';
 import type { SystemConfig } from '../../../environment/environment-types.interface.js';
 
 /**
- * In production, warns at boot about active clients whose tokens never expire (`access_ttl` or
- * `refresh_ttl` null): a leaked token of theirs works until it is revoked. Boot goes on.
+ * In production, warns at server boot about active clients whose tokens never expire (`access_ttl`
+ * or `refresh_ttl` null): a leaked token of theirs works until it is revoked. Boot goes on.
+ *
+ * Called from `main.ts`, not `onApplicationBootstrap`: CLI commands boot the app too, and
+ * `migration:run` on a fresh database runs before `oauth_clients` exists.
  */
 @Injectable()
-export class TokenLifetimeWarningService implements OnApplicationBootstrap {
+export class TokenLifetimeWarningService {
   private readonly logger = new Logger(TokenLifetimeWarningService.name);
 
   constructor(
@@ -18,7 +21,7 @@ export class TokenLifetimeWarningService implements OnApplicationBootstrap {
     private readonly transactionProvider: TransactionProviderService,
   ) {}
 
-  public async onApplicationBootstrap(): Promise<void> {
+  public async warnAboutClientsWithoutExpiry(): Promise<void> {
     if (!this.config.getOrThrow<SystemConfig>('system').production) {
       return;
     }
