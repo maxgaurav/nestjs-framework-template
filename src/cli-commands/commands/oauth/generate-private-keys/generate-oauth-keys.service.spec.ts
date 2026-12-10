@@ -23,10 +23,31 @@ import { existsSync } from 'node:fs';
 describe('GenerateOauthKeysService', () => {
   const service = new GenerateOauthKeysService();
   let dir: string;
+  /**
+   * Two real 4096-bit pairs, made once and handed out in turn: rotation reads the key size, and
+   * consecutive keys must differ. A fresh 4096-bit pair per call (about ten in this file) takes
+   * seconds of CPU on a CI runner and starved other test files into timeouts.
+   */
+  let fixturePairs: { publicKey: string; privateKey: string }[];
+  let calls = 0;
+
+  beforeAll(async () => {
+    fixturePairs = await Promise.all([
+      service.createKeyPair(),
+      service.createKeyPair(),
+    ]);
+  }, 60_000);
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'oauth-keys-'));
     vi.spyOn(service, 'filePath').mockImplementation((file) => join(dir, file));
+    vi.spyOn(service, 'createKeyPair').mockImplementation(() => {
+      const pair = fixturePairs[calls++ % fixturePairs.length];
+      if (!pair) {
+        throw new Error('fixture key pairs are not ready');
+      }
+      return Promise.resolve(pair);
+    });
   });
 
   afterEach(() => {
@@ -34,6 +55,9 @@ describe('GenerateOauthKeysService', () => {
   });
 
   it('writes a usable RSA key pair, private key readable by the owner only', async () => {
+    // The one real generation in this file
+    vi.mocked(service.createKeyPair).mockRestore();
+
     const result = await service.generateKeys();
 
     expect(result.replaced).toBe(false);

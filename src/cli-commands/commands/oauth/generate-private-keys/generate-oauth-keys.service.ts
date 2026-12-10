@@ -81,12 +81,7 @@ export class GenerateOauthKeysService {
       throw new OauthKeysExistError();
     }
 
-    const { publicKey, privateKey } = await generateRsaKeyPair('rsa', {
-      modulusLength: MIN_RSA_BITS,
-      publicKeyEncoding: { type: 'spki', format: 'pem' },
-      // Unencrypted PKCS#8: protected by file permissions (an empty passphrase adds nothing)
-      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-    });
+    const { publicKey, privateKey } = await this.createKeyPair();
 
     if (rotate) {
       await fsPromises.copyFile(publicKeyPath, previousPublicKeyPath);
@@ -102,6 +97,15 @@ export class GenerateOauthKeysService {
       replaced,
       previousPublicKeyPath: rotate ? previousPublicKeyPath : null,
     };
+  }
+
+  public createKeyPair(): Promise<{ publicKey: string; privateKey: string }> {
+    return generateRsaKeyPair('rsa', {
+      modulusLength: MIN_RSA_BITS,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      // Unencrypted PKCS#8: protected by file permissions (an empty passphrase adds nothing)
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
   }
 
   public filePath(fileName: string): string {
